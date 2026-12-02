@@ -22,7 +22,10 @@ class WatchService:
         """Get all watches from database with metadata"""
         watches = self.db_client.get_watches()
         for watch in watches:
-            await self.api_client.update_watch_metadata(watch)
+            try:
+                await self.api_client.update_watch_metadata(watch)
+            except Exception as e:
+                log.warning(f"Couldn't fetch metadata for watch {watch.id} (account {watch.account}): {e}")
         return watches
 
     def get_watch(self, watch_id: int) -> Watch | None:
@@ -163,9 +166,12 @@ class WatchService:
         region = kwargs.get("region")
         specialty = kwargs.get("specialty")
         search_type = kwargs.get("search_type", WatchType.STANDARD)
+        account = kwargs.get("account")
 
         # Fetch filters from API
-        filters_data = await self.api_client.find_filters(region=region, specialty=specialty, search_type=search_type)
+        filters_data = await self.api_client.find_filters(
+            region=region, specialty=specialty, search_type=search_type, account=account
+        )
 
         # Return the requested filter type
         filter_type = filter_type.lower()

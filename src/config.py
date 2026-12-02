@@ -13,10 +13,12 @@ from base64 import b64decode
 
 def _decode(b64: str) -> str:
     try:
-        return b64decode(b64.encode("utf-8")).decode("utf-8")
+        decoded = b64decode(b64.encode("utf-8")).decode("utf-8")
     except Exception:
         # Fallback – return raw to avoid hard failure
         return b64
+    # `echo "pwd" | base64` (no -n) appends a newline
+    return decoded.rstrip("\r\n")
 
 
 def parse_medicover_accounts(raw: str) -> Tuple[Dict[str, Tuple[str, str]], str]:

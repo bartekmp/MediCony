@@ -83,7 +83,7 @@ class MedicoverApp:
             authenticator.mfa_result_callback = callback
 
     async def switch_account(self, alias: str):
-        if alias == self.default_account:
+        if alias == self.default_account and self.api_client.current_alias == alias:
             return
         await self.api_client.use_account(alias)
         self.default_account = alias

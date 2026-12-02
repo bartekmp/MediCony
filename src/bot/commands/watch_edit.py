@@ -150,7 +150,7 @@ def register_edit_watch_handler(dispatcher: Dispatcher, watch_service: WatchServ
             return
 
         clinics = await watch_service.list_available_filters(
-            "clinics", region=watch.region.id, specialty=watch.specialty[0].id
+            "clinics", region=watch.region.id, specialty=watch.specialty[0].id, account=watch.account
         )
         if not clinics:
             await message.answer("❌ *Couldn't get clinic IDs*", parse_mode="MarkdownV2")

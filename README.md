@@ -177,8 +177,12 @@ MediCony robustly handles authentication with the Medicover platform, incorporat
 ### 1. Specifying Accounts (Userdata)
 Credentials can be passed via the `MEDICOVER_USERDATA` environment variable.
 - **Single Account:** `username:password`
-- **Multiple Accounts:** Separate each account with a semicolon `;`, and use the format `alias@base64_user:base64_password`. The first alias defined becomes your default account for CLI actions unless overridden by `--account`. 
-Example: `main@am9objpwYXNz;spouse@YWxpY2U6c2VjcmV0`
+- **Multiple Accounts:** Separate each account with a semicolon `;`, and use the format `alias@base64_user:base64_password`. The first alias defined becomes your default account for CLI actions unless overridden by `--account`.
+Example: `main@am9obg==:cGFzcw==;spouse@YWxpY2U=:c2VjcmV0`
+- A single account in the alias format needs a trailing `;` (`main@am9obg==:cGFzcw==;`), otherwise it is read as a plain `username:password` pair.
+- Encode with `echo -n` or `printf %s`. A plain `echo "secret" | base64` also encodes the trailing newline, and Medicover rejects such a password with *Invalid login credentials provided*. MediCony strips trailing line breaks after decoding, but any other whitespace is kept as part of the password.
+
+Each entry is a **separate Medicover login**: its own username (card number or e-mail), password, MFA challenge and stored session. Use it for every person who logs in to Medicover OnLine on their own, for example a spouse or an adult child. Every watch is bound to one account alias, and specialties, slots and bookings are always those of that account's patient (e.g. paediatric specialties only appear for a child's account).
 
 ### 2. Multi-Factor Authentication (MFA)
 Medicover often enforces MFA for security. MediCony handles the MFA gate natively. 
