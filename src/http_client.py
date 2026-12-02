@@ -74,7 +74,8 @@ class HTTPClient:
         await asyncio.sleep(random.randint(0, 2))
         response = self.session.delete(url, headers=self.headers)
         if response.status_code == 200:
-            return response.json()
+            # Cancellation returns 200 with an empty body
+            return response.json() if response.content else {"status": "Success"}
         elif response.status_code == 401:
             log.warning("Response 401. Re-authenticating")
             await self.re_auth()

@@ -258,11 +258,10 @@ class MediAPI:
         # Now send a DELETE request with the cancel_string
         cancel_url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/appointments/"
         response = await self.http_client.delete(f"{cancel_url}{cancel_string}")
-        if response["status"] == "Success":
+        if response.get("status") == "Success":
             return True
-        else:
-            log.error(f"Couldn't cancel the appointment, error: {response['errorDetails']}")
-            return False
+        log.error(f"Couldn't cancel the appointment, error: {response.get('errorDetails')}")
+        return False
 
     async def find_filters(
         self,

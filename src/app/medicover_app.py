@@ -301,6 +301,7 @@ class MedicoverApp:
         )
         if not filtered_appointments_by_id:
             log.error(f"No appointment with ID: {self.args.id} was found")
+            return
 
         id, appointment_to_cancel = filtered_appointments_by_id[0]
         if appointment_to_cancel.account:
@@ -311,7 +312,7 @@ class MedicoverApp:
             )
             await self.switch_account(alias)
         # Send a DELETE cancel request
-        if self.api_client.cancel_appointment(appointment_to_cancel):
+        if await self.api_client.cancel_appointment(appointment_to_cancel):
             log.info(f"Appointment with ID: {id} was successfully canceled")
         else:
             log.error(f"Canceling appointment with ID {id} was unsuccessful")
