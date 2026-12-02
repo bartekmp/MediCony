@@ -12,6 +12,16 @@ from src.medicover.matchers import (
 )
 from src.medicover.watch import Watch, WatchExclusions, WatchType
 
+GATEWAY_URL = "https://api-gateway-online24.medicover.pl"
+APPOINTMENTS_URL = f"{GATEWAY_URL}/appointments/api/v2/appointments"
+VISIT_PRICES_URL = f"{GATEWAY_URL}/payment-gateway/api/v2/visit-prices"
+BOOKING_URL = f"{GATEWAY_URL}/appointments/api/v2/search-appointments/book-appointment"
+
+# Booking error titles (HTTP 409)
+FUTURE_LIMIT_REACHED = "error.futureLimitReached"
+DAY_LIMIT_REACHED = "error.dayLimitReached"
+RATE_LIMIT_REACHED = "error.rateLimitReached"
+
 
 class MediAPI:
     """Medicover API client with optional multi-account support.
@@ -25,6 +35,7 @@ class MediAPI:
         self.current_alias: str = alias
         self._add_account_internal(alias, authenticator)
         self.http_client = self._accounts[self.current_alias][1]
+        self.last_booking_error: str | None = None
 
     # --- Account management ---
     def _add_account_internal(self, alias: str, authenticator: Authenticator):
@@ -105,40 +116,46 @@ class MediAPI:
         appts = [ap for ap in appts if not is_excluded(ap, exclusions)]
         return appts
 
+    async def is_free_of_charge(
+        self, appointment: Appointment, appointment_type: WatchType = WatchType.STANDARD
+    ) -> bool:
+        params = {
+            "visitDate": appointment.date_time.isoformat(),
+            "visitDetails": [
+                {
+                    "clinicId": str(appointment.clinic.id),
+                    "doctorId": str(appointment.doctor.id),
+                    "specialtyId": str(appointment.specialty.id),
+                }
+            ],
+            "visitVariant": appointment_type.value,
+        }
+        response = await self.http_client.post(VISIT_PRICES_URL, params)
+        if not response:
+            log.error("Error while fetching appointment prices details")
+            return False
+        price = response[0].get("price", "")
+        if price != "0,00 zł":
+            log.error(f"Appointment price is not free: {price}. Will not book")
+            return False
+        return True
+
     async def book_appointment(
         self,
         appointment_to_book: Appointment,
         appointment_type: WatchType = WatchType.STANDARD,
     ) -> Appointment | None:
-        prices_url = "https://api-gateway-online24.medicover.pl/payment-gateway/api/v1/visit-prices"
-        booking_url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/search-appointments/book-appointment"
-        params = {
-            "visitDate": appointment_to_book.date_time.isoformat(),
-            "visitDetails": [
-                {
-                    "clinicId": str(appointment_to_book.clinic.id),
-                    "doctorId": str(appointment_to_book.doctor.id),
-                    "specialtyId": str(appointment_to_book.specialty.id),
-                }
-            ],
-            "visitVariant": appointment_type.value,
-        }
-        response = await self.http_client.post(prices_url, params)
-        if not response:
-            log.error("Error while fetching appointment prices details")
-            return None
-
-        price = response[0].get("price", "")
-        if price != "0,00 zł":
-            log.error(f"Appointment price is not free: {price}. Will not book")
+        self.last_booking_error = None
+        if not await self.is_free_of_charge(appointment_to_book, appointment_type):
             return None
 
         booking_params = {
             "bookingString": appointment_to_book.booking_string,
             "metadata": {"appointmentSource": "Direct"},
         }
-        response = await self.http_client.post(booking_url, booking_params)
-        if not response:
+        status, response = await self.http_client.post_with_status(BOOKING_URL, booking_params)
+        if status != 200:
+            self.last_booking_error = response.get("title")
             log.error("Unable to send booking request")
             return None
 
@@ -149,6 +166,42 @@ class MediAPI:
         except Exception:
             pass
         return appointment_to_book
+
+    async def check_booking_limits(
+        self, region: int, specialty: int, date_time: datetime.datetime, service_id: str = ""
+    ) -> dict | None:
+        """{isAllowedOnDayLimit, isAllowedOnFutureLimit, isAllowedToReschedule, ...}; None if the check failed."""
+        params = {
+            "regionId": region,
+            "specialtyId": specialty,
+            "appointmentDate": date_time.replace(tzinfo=None).isoformat(),
+            "serviceId": service_id,
+        }
+        try:
+            response = await self.http_client.get(f"{APPOINTMENTS_URL}/limits", params)
+        except Exception as e:
+            log.warning(f"Couldn't check booking limits: {e}")
+            return None
+        return response.json() if response else None
+
+    async def list_planned_appointments(self, specialty: int | None = None) -> list[dict]:
+        params = {"AppointmentState": "Planned", "Page": 1, "PageSize": 100}
+        if specialty:
+            params["specialtyIds"] = specialty
+        response = await self.http_client.get(APPOINTMENTS_URL, params)
+        return response.json().get("items", []) if response else []
+
+    async def reschedule_appointment(self, appointment_id: str, new_slot: Appointment) -> bool:
+        self.last_booking_error = None
+        status, response = await self.http_client.post_with_status(
+            f"{APPOINTMENTS_URL}/reschedule",
+            {"appointmentId": appointment_id, "bookingString": new_slot.booking_string},
+        )
+        if status != 200:
+            self.last_booking_error = response.get("title")
+            return False
+        new_slot.account = self.current_alias
+        return True
 
     async def find_and_book_appointment(
         self,
