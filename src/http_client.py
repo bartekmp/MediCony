@@ -1,10 +1,12 @@
 import asyncio
 import random
+from collections.abc import Callable
 
 import requests
 import tenacity
 from requests import Session
 
+from src.http_session import TimeoutSession
 from src.logger import log
 from src.medicover.auth import Authenticator, LoginError, MfaGateError, MfaVerificationError, MfaLimitExceededError
 
@@ -12,8 +14,9 @@ from src.medicover.auth import Authenticator, LoginError, MfaGateError, MfaVerif
 class HTTPClient:
     def __init__(self, authenticator: Authenticator):
         self.authenticator = authenticator
-        self.session: Session = Session()
+        self.session: Session = TimeoutSession()
         self.headers = None
+        self._auth_lock = asyncio.Lock()
 
     @tenacity.retry(
         wait=tenacity.wait_fixed(30),
@@ -35,10 +38,20 @@ class HTTPClient:
         self.headers = self.authenticator.headers
 
     async def re_auth(self):
-        if await self.authenticator.refresh_access_token():
-            self.headers = self.authenticator.headers
-            return
-        await self.auth()
+        stale_headers = self.headers
+        async with self._auth_lock:
+            # Already re-authenticated by a concurrent caller (refresh tokens are single-use)
+            if self.headers is not stale_headers:
+                return
+            if await self.authenticator.refresh_access_token():
+                self.headers = self.authenticator.headers
+                return
+            await self.auth()
+
+    async def _send(self, send: Callable[..., requests.Response], url: str, **kwargs) -> requests.Response:
+        """Call a session method (e.g. `self.session.post`) after a random delay, off the event loop."""
+        await asyncio.sleep(random.randint(0, 2))
+        return await asyncio.to_thread(send, url, headers=self.headers, **kwargs)
 
     @tenacity.retry(
         wait=tenacity.wait_fixed(2),
@@ -58,8 +71,7 @@ class HTTPClient:
         return response
 
     async def post(self, url: str, payload: dict) -> dict:
-        await asyncio.sleep(random.randint(0, 2))
-        response = self.session.post(url, headers=self.headers, json=payload)
+        response = await self._send(self.session.post, url, json=payload)
         if response.status_code == 200:
             return response.json()
         elif response.status_code == 401:
@@ -71,8 +83,7 @@ class HTTPClient:
             return {}
 
     async def delete(self, url: str) -> dict:
-        await asyncio.sleep(random.randint(0, 2))
-        response = self.session.delete(url, headers=self.headers)
+        response = await self._send(self.session.delete, url)
         if response.status_code == 200:
             return response.json()
         elif response.status_code == 401:

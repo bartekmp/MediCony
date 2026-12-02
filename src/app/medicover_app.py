@@ -272,6 +272,7 @@ class MedicoverApp:
     async def list_watches(self):
         """Get all watches with metadata, log them and send a notification if requested."""
         log.info("Listing all watches")
+        await self.watch_service.refresh_name_cache()
         watches = await self.watch_service.get_all_watches()
         # Optional filtering by account alias from CLI
         if getattr(self.args, "account", None):

@@ -14,6 +14,7 @@ import requests
 from bs4 import BeautifulSoup
 from fake_useragent import UserAgent
 
+from src.http_session import TimeoutSession
 from src.logger import log
 
 
@@ -112,7 +113,7 @@ class Authenticator:
         if self.session is None:
             raise ValueError("Session is not initialized, call login() first")
         await asyncio.sleep(random.randint(0, 2))
-        return self.session.get(url, headers=self.headers, **kwargs)
+        return await asyncio.to_thread(self.session.get, url, headers=self.headers, **kwargs)
 
     def generate_code_challenge(self, uuid_input: str) -> str:
         # Generate a code challenge from the given UUID input using SHA-256 and base64 URL encoding
@@ -222,7 +223,8 @@ class Authenticator:
             "Referer": (mfa_page.url if hasattr(mfa_page, "url") else f"{login_url}{mfa_redirect_url}"),
         }
         form_endpoint = urljoin(login_url, form_action)
-        response = self.session.post(
+        response = await asyncio.to_thread(
+            self.session.post,
             form_endpoint,
             data=mfa_submit_data,
             headers=mfa_submit_headers,
@@ -258,7 +260,7 @@ class Authenticator:
                 f"Authentication will be possible in approximately {remaining_min} minutes."
             )
 
-        self.session = requests.Session()
+        self.session = TimeoutSession()
         # Generate random state, code_verifier and code_challenge for the login request
         state = "".join(random.choices(string.ascii_lowercase + string.digits, k=32))
         code_verifier = "".join(uuid.uuid4().hex for _ in range(3))
@@ -318,7 +320,9 @@ class Authenticator:
             "Input.IsSimpleAccessRegulationAccepted": "true",
             "__RequestVerificationToken": csrf_token,
         }
-        response = self.session.post(next_url, data=login_data, headers=self.headers, allow_redirects=False)
+        response = await asyncio.to_thread(
+            self.session.post, next_url, data=login_data, headers=self.headers, allow_redirects=False
+        )
         # Check if the login failed due to invalid credentials
         if "INVALID_CREDENTIALS" in response.text or response.status_code != 302:
             log.error("Invalid login credentials provided")
@@ -381,7 +385,9 @@ class Authenticator:
             "code_verifier": code_verifier,
             "client_id": "web",
         }
-        response = self.session.post(f"{login_url}/connect/token", data=token_data, headers=self.headers)
+        response = await asyncio.to_thread(
+            self.session.post, f"{login_url}/connect/token", data=token_data, headers=self.headers
+        )
         if response.status_code != 200:
             log.error(f"Failed to exchange authorization code for tokens: {response.text}")
             raise TokenExchangeError(
@@ -410,7 +416,7 @@ class Authenticator:
         log.info("Attempting silent token refresh using refresh_token")
 
         if self.session is None:
-            self.session = requests.Session()
+            self.session = TimeoutSession()
 
         login_url = "https://login-online24.medicover.pl"
         token_data = {
@@ -421,7 +427,9 @@ class Authenticator:
 
         try:
             await asyncio.sleep(random.randint(0, 1))
-            response = self.session.post(f"{login_url}/connect/token", data=token_data, headers=self.headers)
+            response = await asyncio.to_thread(
+                self.session.post, f"{login_url}/connect/token", data=token_data, headers=self.headers
+            )
             if response.status_code == 200:
                 resp_json = response.json()
                 self.bearerToken = resp_json["access_token"]

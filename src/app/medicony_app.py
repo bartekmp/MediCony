@@ -95,8 +95,10 @@ class MediCony:
                 f"Initial authentication failed due to MFA limit/cooldown: {e}. Daemon will proceed and retry in later cycles."
             )
         except Exception as e:
-            log.error(f"Authentication failed during daemon startup: {e}")
-            return
+            # Exiting would restart the container and hammer the login endpoint
+            log.error(
+                f"Authentication failed during daemon startup: {e}. Daemon will proceed and retry in later cycles."
+            )
 
         while not shutdown_event.is_set():
             try:
@@ -109,6 +111,12 @@ class MediCony:
                     await self.medicine_app.search_medicines()
             except Exception as e:
                 log.error(f"Error in daemon cycle: {str(e)}")
+
+            if self.medicover_app:
+                try:
+                    await self.medicover_app.watch_service.refresh_name_cache()
+                except Exception as e:
+                    log.warning(f"Name cache refresh failed: {e}")
 
             # Check for shutdown before sleeping
             if shutdown_event.is_set():
