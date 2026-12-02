@@ -426,3 +426,11 @@ def test_watch_edit_preserves_other_fields():
     assert watch.specialty is not None and watch.specialty[0].id == 93
     assert watch.clinic is not None and watch.clinic.id == 94
     assert watch.doctor is not None and watch.doctor.id == 95
+
+
+def test_general_practitioner_specialties_for_adult_child_and_none():
+    from src.medicover.watch import general_practitioner_specialties_for
+
+    assert general_practitioner_specialties_for(["9", "1586", "3", "7338"]) == [9, 1586, 7338]
+    assert general_practitioner_specialties_for(["158", "132", "1590", "7340"]) == [158, 1590, 7340]
+    assert general_practitioner_specialties_for(["3", "not-a-number", None]) == []

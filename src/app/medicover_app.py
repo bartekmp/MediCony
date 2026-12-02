@@ -59,15 +59,22 @@ class MedicoverApp:
             return kwargs
 
         # Initialize MediAPI with default account authenticator and register others lazily
-        user, pwd = config.get_account(self.default_account)
+        # A dependent cannot be the base account; authenticate() switches to it
+        base_account = self.default_account
+        if base_account in config.medicover_dependents:
+            base_account = config.medicover_dependents[base_account][0]
+        user, pwd = config.get_account(base_account)
         self.api_client = MediAPI(
-            Authenticator(f"{user}:{pwd}", **get_auth_kwargs(self.default_account)),
-            alias=self.default_account,
+            Authenticator(f"{user}:{pwd}", **get_auth_kwargs(base_account)),
+            alias=base_account,
         )
         # Register additional accounts for lazy use
         for alias, (u, p) in config.medicover_accounts.items():
-            if alias != self.default_account:
+            if alias != base_account:
                 self.api_client.add_account(alias, u, p, **get_auth_kwargs(alias))
+        for alias, (holder_alias, mrn) in config.medicover_dependents.items():
+            self.api_client.add_dependent(alias, holder_alias, mrn)
+        self.api_client.default_alias = config.medicover_default_account
 
         # Services depending on API/DB
         self.watch_service = WatchService(self.api_client, self.db_client)  # type: ignore[arg-type]
@@ -90,7 +97,10 @@ class MedicoverApp:
 
     async def authenticate(self):
         """Authenticate with Medicover API (ensures default account session)."""
-        await self.api_client.authenticate()
+        if self.api_client.current_alias != self.default_account:
+            await self.api_client.use_account(self.default_account)
+        else:
+            await self.api_client.authenticate()
 
     async def find_appointment(self):
         """Find appointments with the given parameters, log them and send a notification if requested."""

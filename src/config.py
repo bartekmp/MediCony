@@ -85,6 +85,25 @@ def parse_medicover_accounts(raw: str) -> Tuple[Dict[str, Tuple[str, str]], str]
     return accounts, default_alias
 
 
+def parse_medicover_dependents(raw: str, accounts: Dict[str, Tuple[str, str]]) -> Dict[str, Tuple[str, str]]:
+    """`alias@holder_alias:MRN[;...]` -> {alias: (holder_alias, mrn)}"""
+    dependents: Dict[str, Tuple[str, str]] = {}
+    for part in filter(None, [p.strip() for p in (raw or "").split(";")]):
+        if "@" not in part or ":" not in part.split("@", 1)[1]:
+            raise ValueError(f"Invalid MEDICOVER_DEPENDENTS entry '{part}', expected alias@holder_alias:MRN")
+        alias, rest = part.split("@", 1)
+        holder, mrn = (x.strip() for x in rest.split(":", 1))
+        alias = alias.strip()
+        if not alias or not mrn.isdigit():
+            raise ValueError(f"Invalid MEDICOVER_DEPENDENTS entry '{part}', expected alias@holder_alias:MRN")
+        if alias in accounts or alias in dependents:
+            raise ValueError(f"Duplicate alias found: {alias}")
+        if holder not in accounts:
+            raise ValueError(f"Unknown holder account '{holder}' for dependent '{alias}'")
+        dependents[alias] = (holder, mrn)
+    return dependents
+
+
 @dataclass
 class MediConyConfig:
     """Centralized configuration class for MediCony application."""
@@ -107,6 +126,8 @@ class MediConyConfig:
     # Derived / parsed fields (defaults allowed after required fields)
     medicover_accounts: Dict[str, Tuple[str, str]] = field(default_factory=dict)
     medicover_default_account: str = "default"
+    # alias -> (holder_alias, MRN)
+    medicover_dependents: Dict[str, Tuple[str, str]] = field(default_factory=dict)
 
     @classmethod
     def from_environment(cls) -> "MediConyConfig":
@@ -115,6 +136,7 @@ class MediConyConfig:
         sleep_period_seconds = int(os.environ.get("SLEEP_PERIOD_SEC", "300"))
         medicover_userdata = os.environ.get("MEDICOVER_USERDATA", "")
         accounts, default_alias = parse_medicover_accounts(medicover_userdata)
+        dependents = parse_medicover_dependents(os.environ.get("MEDICOVER_DEPENDENTS", ""), accounts)
 
         # Telegram settings
         telegram_chat_id = os.environ.get("MEDICONY_TELEGRAM_CHAT_ID")
@@ -140,6 +162,7 @@ class MediConyConfig:
             encryption_key=encryption_key,
             medicover_accounts=accounts,
             medicover_default_account=default_alias if accounts else "default",
+            medicover_dependents=dependents,
         )
 
         config._validate()
@@ -194,6 +217,7 @@ class MediConyConfig:
             ),
             "LOG_PATH": self.log_path,
             "MEDICOVER_ACCOUNTS": ",".join(self.medicover_accounts.keys()),
+            "MEDICOVER_DEPENDENTS": ",".join(self.medicover_dependents.keys()) or "not set",
             "MEDICINE_SEARCH_TIMEOUT_SECONDS": str(self.medicine_search_timeout_seconds),
             "MEDICONY_PERSIST_LOGIN_SESSIONS": str(self.persist_login_sessions),
             "MEDICONY_ENCRYPTION_KEY": "set" if self.encryption_key else "not set",
@@ -210,7 +234,10 @@ class MediConyConfig:
         return self.medicover_accounts[alias]
 
     def list_account_aliases(self) -> list[str]:
-        return list(self.medicover_accounts.keys())
+        return list(self.medicover_accounts.keys()) + list(self.medicover_dependents.keys())
+
+    def is_dependent(self, alias: Optional[str]) -> bool:
+        return alias in self.medicover_dependents
 
 
 # Global configuration instance

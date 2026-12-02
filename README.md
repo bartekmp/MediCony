@@ -96,6 +96,7 @@ MediCony can be configured using environment variables or a `.env` file. Environ
 | Variable             | Required | Default | Description                                              |
 | -------------------- | -------- | ------- | -------------------------------------------------------- |
 | `MEDICOVER_USERDATA` | ✅        | -       | Medicover credentials. Single: `username:password`. Multi: `alias1@BASE64(username):BASE64(password);alias2@...`. First alias becomes default. |
+| `MEDICOVER_DEPENDENTS` | ❌      | -       | Linked profiles (children) reached by switching from a holder account: `alias@holder_alias:MRN;...`. See [Family members](#family-members-separate-accounts-or-linked-profiles). |
 | `SLEEP_PERIOD_SEC`   | ❌        | `300`   | Interval between checks in daemon mode (seconds)         |
 
 ### Telegram Settings
@@ -183,6 +184,33 @@ Example: `main@am9obg==:cGFzcw==;spouse@YWxpY2U=:c2VjcmV0`
 - Encode with `echo -n` or `printf %s`. A plain `echo "secret" | base64` also encodes the trailing newline, and Medicover rejects such a password with *Invalid login credentials provided*. MediCony strips trailing line breaks after decoding, but any other whitespace is kept as part of the password.
 
 Each entry is a **separate Medicover login**: its own username (card number or e-mail), password, MFA challenge and stored session. Use it for every person who logs in to Medicover OnLine on their own, for example a spouse or an adult child. Every watch is bound to one account alias, and specialties, slots and bookings are always those of that account's patient (e.g. paediatric specialties only appear for a child's account).
+
+#### Family members: separate accounts or linked profiles
+There are two ways to watch appointments for other family members. Which one fits depends on how they use Medicover OnLine, not on MediCony:
+
+|                     | Separate accounts (`MEDICOVER_USERDATA`)                               | Linked profiles (`MEDICOVER_DEPENDENTS`)                                                                 |
+| ------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Typical case        | Spouse, adult child: everyone logs in to Medicover OnLine on their own | Children (or another person) whose profile is attached to your account and who you manage from it       |
+| Requirement         | The person's own login and password                                    | Your account has been granted access to the profile in Medicover (it is listed in your profile menu)    |
+| Credentials needed  | Username + password for every person                                   | None for the linked person, only the holder's account                                                    |
+| MFA                 | Separate MFA challenge and stored session per account                  | Only the holder's MFA; MediCony switches profiles the same way the web app does (OAuth token exchange)   |
+
+Both can be combined, e.g. your own account plus your spouse's separate account, each with linked children. An alias must be unique across both settings.
+
+**How to tell if you can use linked profiles:** log in to [Medicover OnLine](https://online24.medicover.pl), open the profile menu in the top-right corner and look for the *Podpięte profile* (linked profiles) list. If a family member is listed there, you can switch to their profile in the app, and MediCony can do the same. *Zarządzaj profilami* (manage profiles) shows the profiles and the access granted. If the person is not listed, use a separate account for them, or ask Medicover to link the profile.
+
+![Linked profiles in the Medicover OnLine profile menu (anonymised)](docs/linked_profiles_menu.png)
+
+Configure linked profiles with `MEDICOVER_DEPENDENTS`:
+
+```
+MEDICOVER_DEPENDENTS=kid@main:1234567;kid2@main:1234568   # alias@holder_alias:MRN
+```
+
+- `holder_alias` is an account from `MEDICOVER_USERDATA` that has access to the profile.
+- `MRN` is the linked person's patient (card) number, shown in the profile menu as *Numer karty* after switching, or listed by `python medicony.py list-profiles -A main`.
+- Linked aliases work anywhere an account alias is accepted (`--account`, the Telegram account picker, watches). Searches for a linked profile return what the app shows for that person, e.g. paediatric specialists for a child.
+- Tested with children's profiles. Other linked profile types (e.g. a senior's profile managed by a relative) use the same mechanism but have not been verified yet.
 
 ### 2. Multi-Factor Authentication (MFA)
 Medicover often enforces MFA for security. MediCony handles the MFA gate natively. 

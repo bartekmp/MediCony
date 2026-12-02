@@ -82,6 +82,13 @@ async def main():
             for a in aliases:
                 marker = " (default)" if a == config.medicover_default_account else ""
                 log.info(f" - {a}{marker}")
+        case "list-profiles":
+            holder = getattr(args, "account", None) or config.medicover_default_account
+            profiles = await medicony.medicover_app.api_client.list_profiles(holder)
+            log.info(f"Profiles available to account {holder} (use MEDICOVER_DEPENDENTS=alias@{holder}:MRN):")
+            for prof in profiles:
+                kind = "holder" if prof.get("isMain") else ("child" if prof.get("isChild") else "linked")
+                log.info(f" - MRN {prof.get('mrn')}: {prof.get('name')} {prof.get('surname')} ({kind})")
         case "add-medicine":
             medicony.add_medicine()
         case "remove-medicine":

@@ -18,6 +18,23 @@ GENERAL_PRACTITIONER_SPECIALTIES_STR = ",".join(
     map(str, GENERAL_PRACTITIONER_SPECIALTIES)
 )  # String representation of GP specialties
 GENERAL_PRACTITIONER_SPECIALTIES_LABEL = "General Practitioner - Medycyna ogólna"  # Label for GP specialties
+# Pediatra - dzieci chore, Medycyna Rodzinna - dzieci chore, Pediatra dyżurny - dzieci chore
+PAEDIATRIC_PRACTITIONER_SPECIALTIES = [158, 1590, 7340]
+
+
+def general_practitioner_specialties_for(available_ids) -> list[int]:
+    """Adult GP specialties if available, else paediatric ones, else []."""
+    available = set()
+    for specialty_id in available_ids:
+        try:
+            available.add(int(specialty_id))
+        except (TypeError, ValueError):
+            continue
+    for group in (GENERAL_PRACTITIONER_SPECIALTIES, PAEDIATRIC_PRACTITIONER_SPECIALTIES):
+        chosen = [s for s in group if s in available]
+        if chosen:
+            return chosen
+    return []
 
 
 class WatchActiveStatus(StrEnum):
