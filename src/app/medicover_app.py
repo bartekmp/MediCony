@@ -88,6 +88,12 @@ class MedicoverApp:
         await self.api_client.use_account(alias)
         self.default_account = alias
 
+    async def keep_sessions_alive(self):
+        try:
+            await self.api_client.refresh_sessions()
+        except Exception as e:
+            log.warning(f"Session keepalive failed: {e}")
+
     async def authenticate(self):
         """Authenticate with Medicover API (ensures default account session)."""
         await self.api_client.authenticate()

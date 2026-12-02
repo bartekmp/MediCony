@@ -13,6 +13,9 @@ from src.config import MediConyConfig
 from src.database import MedicoverDbClient, PharmaDbClient
 from src.logger import log
 
+# Refresh tokens obtained by refreshing expire after ~15 min; max gap = interval + one search cycle
+SESSION_KEEPALIVE_INTERVAL_S = 300
+
 
 class MediCony:
     """
@@ -117,7 +120,7 @@ class MediCony:
 
             log.info(f"=== Sleeping for {sleep_period_s}s")
 
-            sleep_task = asyncio.create_task(asyncio.sleep(sleep_period_s))
+            sleep_task = asyncio.create_task(self._sleep_keeping_sessions_alive(sleep_period_s))
             shutdown_task = asyncio.create_task(shutdown_event.wait())
             wake_task = asyncio.create_task(wake_event.wait()) if wake_event else None
             wait_tasks = {sleep_task, shutdown_task}
@@ -145,6 +148,15 @@ class MediCony:
                 wake_event.clear()
 
         log.info("Daemon mode stopped")
+
+    async def _sleep_keeping_sessions_alive(self, sleep_period_s: int):
+        remaining = sleep_period_s
+        while remaining > 0:
+            chunk = min(remaining, SESSION_KEEPALIVE_INTERVAL_S)
+            await asyncio.sleep(chunk)
+            remaining -= chunk
+            if self.medicover_app:
+                await self.medicover_app.keep_sessions_alive()
 
     # Enhanced version of daemon_worker that uses a singleton TelegramBot
     async def daemon_worker(self, sleep_period_s: int, shutdown_event: asyncio.Event):

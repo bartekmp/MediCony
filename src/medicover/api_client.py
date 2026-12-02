@@ -60,6 +60,16 @@ class MediAPI:
         if self.http_client.headers is None:
             await self.http_client.auth()
 
+    async def refresh_sessions(self):
+        """Refresh authenticated accounts; never logs in."""
+        for alias, (authenticator, client) in self._accounts.items():
+            if client.headers is None or not authenticator.refresh_token:
+                continue
+            if await authenticator.refresh_access_token():
+                client.headers = authenticator.headers
+            else:
+                log.warning(f"Session refresh failed for account {alias}, it will log in on next use")
+
     async def authenticate(self):
         if self.http_client.headers is None:
             await self.http_client.auth()
