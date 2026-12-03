@@ -208,7 +208,7 @@ MEDICOVER_DEPENDENTS=kid@main:1234567;kid2@main:1234568   # alias@holder_alias:M
 ```
 
 - `holder_alias` is an account from `MEDICOVER_USERDATA` that has access to the profile.
-- `MRN` is the linked person's patient (card) number, shown in the profile menu as *Numer karty* after switching, or listed by `python medicony.py list-profiles -A main`.
+- `MRN` is the linked person's patient (card) number, shown in the profile menu as *Numer karty*/*Card number* after switching, or listed by `python medicony.py list-profiles -A main`.
 - Linked aliases work anywhere an account alias is accepted (`--account`, the Telegram account picker, watches). Searches for a linked profile return what the app shows for that person, e.g. paediatric specialists for a child.
 - Tested with children's profiles. Other linked profile types (e.g. a senior's profile managed by a relative) use the same mechanism but have not been verified yet.
 

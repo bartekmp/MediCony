@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
-import random
 from typing import TYPE_CHECKING
 
 import requests
@@ -27,9 +25,8 @@ class DependentAuthenticator:
         self.target_mrn = str(target_mrn)
         self.alias = alias or self.target_mrn
         self.session: requests.Session = requests.Session()
-        holder_headers = getattr(holder_client.authenticator, "headers", None) or {}
         self.headers = {
-            "User-Agent": holder_headers.get("User-Agent", "Mozilla/5.0"),
+            "User-Agent": holder_client.authenticator.headers["User-Agent"],
             "Accept": "application/json",
             "Authorization": None,
         }
@@ -48,7 +45,7 @@ class DependentAuthenticator:
             holder.headers = holder.authenticator.headers
         else:
             await holder.auth()
-        token = getattr(holder.authenticator, "bearerToken", None)
+        token = holder.authenticator.bearerToken
         if not token:
             raise LoginError("Account holder is not authenticated, cannot switch to a dependent profile")
         return token
@@ -72,7 +69,6 @@ class DependentAuthenticator:
         }
         if not data["refresh_token"]:
             del data["refresh_token"]
-        await asyncio.sleep(random.randint(0, 1))
         response = self.session.post(TOKEN_URL, data=data, headers={"User-Agent": self.headers["User-Agent"]})
         if response.status_code != 200:
             raise LoginError(

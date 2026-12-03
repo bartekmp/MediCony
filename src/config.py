@@ -236,9 +236,6 @@ class MediConyConfig:
     def list_account_aliases(self) -> list[str]:
         return list(self.medicover_accounts.keys()) + list(self.medicover_dependents.keys())
 
-    def is_dependent(self, alias: Optional[str]) -> bool:
-        return alias in self.medicover_dependents
-
 
 # Global configuration instance
 _config: Optional[MediConyConfig] = None

@@ -174,13 +174,9 @@ class WatchService:
             entry[0] += 1
             entry[1] = max(entry[1], str(visit.get("appointmentDate") or visit.get("date") or ""))
 
-        default_alias = getattr(self.api_client, "default_alias", "default")
-
-        def normalize(alias):
-            return default_alias if alias in (None, "default") else alias
-
+        alias = self.api_client.resolve_alias(account)
         for watch in self.db_client.get_watches():
-            if normalize(watch.account) == normalize(account):
+            if self.api_client.resolve_alias(watch.account) == alias:
                 for specialty in watch.specialty:
                     usage.setdefault(str(specialty.id), [0, ""])[0] += 1
 

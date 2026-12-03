@@ -6,7 +6,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.fsm.context import FSMContext
 
-from src.bot.commands.watch_add import FAVOURITE_MARK, register_add_watch_handler
+from src.bot.commands.watch_add import (
+    FAVOURITE_MARK,
+    parse_specialty_id,
+    register_add_watch_handler,
+    specialty_button,
+)
 from src.config import MediConyConfig
 from src.id_value_util import IdValue
 from src.medicover.api_client import HISTORY_CACHE_TTL_SECONDS, MediAPI
@@ -44,7 +49,7 @@ def _watch(specialty_id: int, account: str | None) -> Watch:
 
 
 def _service(history, watches=()) -> WatchService:
-    api = MagicMock(default_alias="main")
+    api = MediAPI(MagicMock(), alias="main")
     api.get_appointment_history = AsyncMock(return_value=history)
     db = MagicMock()
     db.get_watches.return_value = list(watches)
@@ -103,6 +108,7 @@ async def test_history_request_covers_planned_and_past():
     api.http_client = client
     api.current_alias = "main"
     api.default_alias = "main"
+    api._appointment_history = {}
     api._accounts = {"main": (MagicMock(), client)}
 
     visits = await api.get_appointment_history()
@@ -169,6 +175,7 @@ def _api_with_history(items_by_state):
     api.http_client = client
     api.current_alias = "main"
     api.default_alias = "main"
+    api._appointment_history = {}
     api._accounts = {"main": (MagicMock(), client), "kid": (MagicMock(), client)}
     return api, client
 
@@ -204,6 +211,15 @@ async def test_booking_drops_the_cached_history_of_that_account():
 
     assert await api.book_appointment(slot) is slot
 
-    assert "main" not in api._history_cache() and "kid" in api._history_cache()
+    assert "main" not in api._appointment_history and "kid" in api._appointment_history
     await api.get_appointment_history("main")
     assert client.get.await_count == 6  # refetched for main only
+
+
+def test_specialty_button_round_trip():
+    favourite = specialty_button({"id": 26, "value": " Reumatolog dorośli "}, favourites={"26"})
+    other = specialty_button({"id": 3, "value": "Chirurg"}, favourites={"26"})
+
+    assert favourite == f"{FAVOURITE_MARK}26: Reumatolog dorośli"
+    assert other == "3: Chirurg"
+    assert [parse_specialty_id(label) for label in (favourite, other, "16")] == [26, 3, 16]

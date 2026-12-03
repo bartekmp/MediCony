@@ -24,10 +24,13 @@ class MediAPI:
     Additional accounts can be registered via add_account(); switch with use_account().
     """
 
-    def __init__(self, authenticator: Authenticator, alias: str = "default"):
+    def __init__(self, authenticator: Authenticator, alias: str = "default", default_alias: str | None = None):
         self._accounts: Dict[str, Tuple[Authenticator, HTTPClient]] = {}
         self.current_alias: str = alias
-        self.default_alias: str = alias
+        # May be a linked profile, registered after construction with add_dependent()
+        self.default_alias: str = default_alias or alias
+        # alias -> (time stored, visits)
+        self._appointment_history: dict[str, tuple[float, list[dict]]] = {}
         self._add_account_internal(alias, authenticator)
         self.http_client = self._accounts[self.current_alias][1]
 
@@ -64,13 +67,13 @@ class MediAPI:
         self._add_account_internal(alias, DependentAuthenticator(holder_client, mrn, alias=alias))
 
     async def list_profiles(self, holder_alias: str | None = None) -> list[dict]:
-        alias = self._resolve_alias(holder_alias)
+        alias = self.resolve_alias(holder_alias)
         authenticator, client = self._accounts[alias]
         if isinstance(authenticator, DependentAuthenticator):
             client = authenticator.holder_client
         return await list_available_profiles(client)
 
-    def _resolve_alias(self, alias: str | None) -> str:
+    def resolve_alias(self, alias: str | None) -> str:
         """Map None / persisted literal 'default' to the configured default alias."""
         if alias is None or (alias == "default" and "default" not in self._accounts):
             return self.default_alias
@@ -78,7 +81,7 @@ class MediAPI:
 
     async def client_for(self, alias: str | None) -> HTTPClient:
         """Authenticated client for `alias`; the current account stays unchanged."""
-        alias = self._resolve_alias(alias)
+        alias = self.resolve_alias(alias)
         if alias not in self._accounts:
             raise ValueError(f"Unknown account alias: {alias}")
         client = self._accounts[alias][1]
@@ -91,7 +94,7 @@ class MediAPI:
         return self.http_client if account is None else await self.client_for(account)
 
     async def use_account(self, alias: str):
-        alias = self._resolve_alias(alias)
+        alias = self.resolve_alias(alias)
         # Switch only after a successful login
         client = await self.client_for(alias)
         self.current_alias = alias
@@ -310,29 +313,28 @@ class MediAPI:
             log.error(f"Couldn't cancel the appointment, error: {response['errorDetails']}")
             return False
 
-    def _history_cache(self) -> dict:
-        return self.__dict__.setdefault("_appointment_history_cache", {})
-
     def invalidate_appointment_history(self, account: str | None = None):
         if account is None:
-            self._history_cache().clear()
+            self._appointment_history.clear()
         else:
-            self._history_cache().pop(self._resolve_alias(account), None)
+            self._appointment_history.pop(self.resolve_alias(account), None)
 
     async def get_appointment_history(self, account: str | None = None) -> list[dict]:
-        alias = self._resolve_alias(account) if account is not None else self.current_alias
-        cached = self._history_cache().get(alias)
-        if cached and time.monotonic() - cached[0] < HISTORY_CACHE_TTL_SECONDS:
-            return list(cached[1])
+        alias = self.resolve_alias(account) if account is not None else self.current_alias
+        cached = self._appointment_history.get(alias)
+        if cached:
+            stored_at, visits = cached
+            if time.monotonic() - stored_at < HISTORY_CACHE_TTL_SECONDS:
+                return list(visits)
 
-        client = self.http_client if account is None else await self.client_for(account)
+        client = await self._client(account)
         url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/appointments"
         visits: list[dict] = []
         for state in ("Planned", "Past"):
             response = await client.get(url, {"AppointmentState": state, "Page": 1, "PageSize": 200})
             if response:
                 visits.extend(response.json().get("items", []))
-        self._history_cache()[alias] = (time.monotonic(), visits)
+        self._appointment_history[alias] = (time.monotonic(), visits)
         return list(visits)
 
     async def find_filters(

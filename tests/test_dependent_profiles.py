@@ -66,8 +66,7 @@ def _response(status=200, payload=None, text=""):
     return resp
 
 
-async def test_login_exchanges_holder_token_for_dependent_token(monkeypatch):
-    monkeypatch.setattr("src.medicover.dependent_auth.asyncio.sleep", AsyncMock())
+async def test_login_exchanges_holder_token_for_dependent_token():
     holder = _holder_client()
     auth = DependentAuthenticator(holder, 1000003, alias="kid")
     auth.session = MagicMock()
@@ -91,8 +90,7 @@ async def test_login_exchanges_holder_token_for_dependent_token(monkeypatch):
     holder.authenticator.refresh_access_token.assert_awaited_once()
 
 
-async def test_login_raises_login_error_on_rejected_exchange(monkeypatch):
-    monkeypatch.setattr("src.medicover.dependent_auth.asyncio.sleep", AsyncMock())
+async def test_login_raises_login_error_on_rejected_exchange():
     auth = DependentAuthenticator(_holder_client(), 1000003, alias="kid")
     auth.session = MagicMock()
     auth.session.post.return_value = _response(status=400, text='{"error":"invalid_grant"}')
@@ -101,8 +99,7 @@ async def test_login_raises_login_error_on_rejected_exchange(monkeypatch):
         await auth.login()
 
 
-async def test_login_authenticates_holder_when_not_logged_in(monkeypatch):
-    monkeypatch.setattr("src.medicover.dependent_auth.asyncio.sleep", AsyncMock())
+async def test_login_authenticates_holder_when_not_logged_in():
     holder = _holder_client()
     holder.headers = None
     auth = DependentAuthenticator(holder, 1000003)
@@ -144,3 +141,10 @@ def test_mediapi_add_dependent_registers_alias():
 
     with pytest.raises(ValueError):
         api.add_dependent("kid2", "nobody", "1000004")
+
+
+def test_default_alias_may_differ_from_the_base_account():
+    api = MediAPI(MagicMock(), alias="parent", default_alias="kid")
+
+    assert api.current_alias == "parent"
+    assert api.resolve_alias(None) == "kid"

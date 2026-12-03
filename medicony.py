@@ -83,7 +83,7 @@ async def main():
                 marker = " (default)" if a == config.medicover_default_account else ""
                 log.info(f" - {a}{marker}")
         case "list-profiles":
-            holder = getattr(args, "account", None) or config.medicover_default_account
+            holder = args.account or config.medicover_default_account
             profiles = await medicony.medicover_app.api_client.list_profiles(holder)
             log.info(f"Profiles available to account {holder} (use MEDICOVER_DEPENDENTS=alias@{holder}:MRN):")
             for prof in profiles:

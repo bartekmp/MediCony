@@ -38,6 +38,17 @@ from src.medicover.watch import (
 FAVOURITE_MARK = "⭐ "
 
 
+def specialty_button(specialty: dict, favourites: set[str]) -> str:
+    """Button label `ID: name`, marked when the patient has used the specialty before."""
+    mark = FAVOURITE_MARK if str(specialty["id"]) in favourites else ""
+    return f"{mark}{specialty['id']}: {str(specialty['value']).strip()}"
+
+
+def parse_specialty_id(text: str) -> int:
+    """Specialty ID from a typed ID or from a label made by specialty_button()."""
+    return int(text.removeprefix(FAVOURITE_MARK.strip()).split(":")[0])
+
+
 class AddWatchStates(StatesGroup):
     choosing_account = State()
     choosing_region = State()
@@ -174,10 +185,7 @@ def register_add_watch_handler(
             return
 
         specialties, favourites = await watch_service.sort_specialties_by_history(specialties, data.get("account"))
-        specialty_names = [
-            f"{FAVOURITE_MARK if str(s['id']) in favourites else ''}{s['id']}: {str(s['value']).strip()}"
-            for s in specialties
-        ]
+        specialty_names = [specialty_button(s, favourites) for s in specialties]
         gp_specialties = general_practitioner_specialties_for(s.get("id") for s in specialties)
         await state.update_data(gp_specialties=gp_specialties)
         keyboard_items = ([GENERAL_PRACTITIONER_SPECIALTIES_LABEL] if gp_specialties else []) + specialty_names
@@ -207,7 +215,7 @@ def register_add_watch_handler(
                 specialty = (await state.get_data()).get("gp_specialties") or GENERAL_PRACTITIONER_SPECIALTIES
             else:
                 try:
-                    specialty = [int(text.split(": ")[0].replace(FAVOURITE_MARK.strip(), "").strip())]
+                    specialty = [parse_specialty_id(text)]
                 except Exception:
                     await message.answer(
                         escape_markdown("❌ Invalid specialty ID(s). Please enter valid ID(s) or Abort."),

@@ -67,6 +67,7 @@ class MedicoverApp:
         self.api_client = MediAPI(
             Authenticator(f"{user}:{pwd}", **get_auth_kwargs(base_account)),
             alias=base_account,
+            default_alias=config.medicover_default_account,
         )
         # Register additional accounts for lazy use
         for alias, (u, p) in config.medicover_accounts.items():
@@ -74,7 +75,6 @@ class MedicoverApp:
                 self.api_client.add_account(alias, u, p, **get_auth_kwargs(alias))
         for alias, (holder_alias, mrn) in config.medicover_dependents.items():
             self.api_client.add_dependent(alias, holder_alias, mrn)
-        self.api_client.default_alias = config.medicover_default_account
 
         # Services depending on API/DB
         self.watch_service = WatchService(self.api_client, self.db_client)  # type: ignore[arg-type]
