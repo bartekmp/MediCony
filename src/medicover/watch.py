@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Optional
 
+from src.config import DEFAULT_ALIAS
 from src.id_value_util import IdsValues, IdValue
 
 WatchExclusions = Optional[dict[str, list[str]]]
@@ -213,7 +214,7 @@ class Watch:
         watch_description["time_range"] = self.time_range
         watch_description["auto_book"] = self.auto_book
         watch_description["exclusions"] = flatten_exclusions(self.exclusions) if self.exclusions else None
-        watch_description["account"] = self.account if self.account else "default"
+        watch_description["account"] = self.account if self.account else DEFAULT_ALIAS
         return watch_description
 
     def __str__(self) -> str:

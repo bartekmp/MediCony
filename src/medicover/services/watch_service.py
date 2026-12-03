@@ -4,6 +4,7 @@ Watch service for managing appointment watches.
 
 import datetime
 
+from src.config import DEFAULT_ALIAS
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
@@ -22,7 +23,10 @@ class WatchService:
         """Get all watches from database with metadata"""
         watches = self.db_client.get_watches()
         for watch in watches:
-            await self.api_client.update_watch_metadata(watch)
+            try:
+                await self.api_client.update_watch_metadata(watch)
+            except Exception as e:
+                log.warning(f"Couldn't fetch metadata for watch {watch.id} (account {watch.account}): {e}")
         return watches
 
     def get_watch(self, watch_id: int) -> Watch | None:
@@ -146,7 +150,7 @@ class WatchService:
 
         # If account not provided, set to existing or default if missing
         if "account" not in kwargs:
-            kwargs["account"] = existing_watch.account or "default"
+            kwargs["account"] = existing_watch.account or DEFAULT_ALIAS
 
         # Update in database
         return self.db_client.update_watch(watch_id, **kwargs)
@@ -163,9 +167,12 @@ class WatchService:
         region = kwargs.get("region")
         specialty = kwargs.get("specialty")
         search_type = kwargs.get("search_type", WatchType.STANDARD)
+        account = kwargs.get("account")
 
         # Fetch filters from API
-        filters_data = await self.api_client.find_filters(region=region, specialty=specialty, search_type=search_type)
+        filters_data = await self.api_client.find_filters(
+            region=region, specialty=specialty, search_type=search_type, account=account
+        )
 
         # Return the requested filter type
         filter_type = filter_type.lower()

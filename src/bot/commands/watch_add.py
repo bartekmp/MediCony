@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import ReplyKeyboardRemove
 
-from src.config import get_config, MediConyConfig
+from src.config import DEFAULT_ALIAS, get_config, MediConyConfig
 from src.bot.shared_utils import (
     abort_and_skip_keyboard,
     abort_keyboard,
@@ -159,8 +159,11 @@ def register_add_watch_handler(
 
         city = None if message.text and is_skip(message.text) else validate_str(message.text)
         await state.update_data(city=city)
-        region = (await state.get_data()).get("region")
-        specialties = await watch_service.list_available_filters("specialties", region=region)
+        data = await state.get_data()
+        region = data.get("region")
+        specialties = await watch_service.list_available_filters(
+            "specialties", region=region, account=data.get("account")
+        )
         if not specialties:
             await message.answer("❌ Couldn't get specialties.", reply_markup=ReplyKeyboardRemove())
             await state.clear()
@@ -215,7 +218,9 @@ def register_add_watch_handler(
         specialty_ids = data.get("specialty")
         # For doctor/clinic filter, use first specialty id if list
         specialty_id = specialty_ids[0] if isinstance(specialty_ids, list) and specialty_ids else specialty_ids
-        doctors = await watch_service.list_available_filters("doctors", region=region, specialty=specialty_id)
+        doctors = await watch_service.list_available_filters(
+            "doctors", region=region, specialty=specialty_id, account=data.get("account")
+        )
         if available_doctors := "".join([f"  *{d['id']}* : {escape_markdown(d['value'])}\n" for d in doctors]):
             await message.answer(
                 "💡 Available doctors in given region:\n" + available_doctors,
@@ -257,7 +262,9 @@ def register_add_watch_handler(
         specialty_ids = data.get("specialty")
         # For doctor/clinic filter, use first specialty id if list
         specialty_id = specialty_ids[0] if isinstance(specialty_ids, list) and specialty_ids else specialty_ids
-        clinics = await watch_service.list_available_filters("clinics", region=region, specialty=specialty_id)
+        clinics = await watch_service.list_available_filters(
+            "clinics", region=region, specialty=specialty_id, account=data.get("account")
+        )
         if available_clinics := "".join([f"  *{c['id']}* : {escape_markdown(c['value'])}\n" for c in clinics]):
             await message.answer(
                 "💡 Available clinics in given region:\n" + available_clinics,
@@ -506,7 +513,7 @@ def register_add_watch_handler(
             f"Auto-book:\t\t{data.get('auto_book')}",
             f"Exclusions:\t\t{data.get('exclusions')}",
             f"Type:\t\t\t{data.get('type')}",
-            f"Account:\t\t{data.get('account', 'default')}",
+            f"Account:\t\t{data.get('account', DEFAULT_ALIAS)}",
         ]
         sanitized_data = "\n".join(["❇️ Watch to be added:"] + details)
         log.info("⨂ Watch to be added:")
@@ -527,7 +534,7 @@ def register_add_watch_handler(
                 auto_book=data.get("auto_book"),
                 exclusions=data.get("exclusions"),
                 type=data.get("type"),
-                account=data.get("account", "default"),
+                account=data.get("account", DEFAULT_ALIAS),
             )
             await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
         except Exception as e:

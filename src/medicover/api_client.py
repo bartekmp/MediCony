@@ -1,6 +1,7 @@
 import datetime
 from typing import Dict, Tuple
 
+from src.config import DEFAULT_ALIAS
 from src.http_client import HTTPClient
 from src.logger import log
 from src.medicover.appointment import Appointment
@@ -20,9 +21,10 @@ class MediAPI:
     Additional accounts can be registered via add_account(); switch with use_account().
     """
 
-    def __init__(self, authenticator: Authenticator, alias: str = "default"):
+    def __init__(self, authenticator: Authenticator, alias: str = DEFAULT_ALIAS):
         self._accounts: Dict[str, Tuple[Authenticator, HTTPClient]] = {}
         self.current_alias: str = alias
+        self.default_alias: str = alias
         self._add_account_internal(alias, authenticator)
         self.http_client = self._accounts[self.current_alias][1]
 
@@ -52,13 +54,32 @@ class MediAPI:
             ),
         )
 
-    async def use_account(self, alias: str):
+    def _resolve_alias(self, alias: str | None) -> str:
+        """Map None / persisted literal 'default' to the configured default alias."""
+        if alias is None or (alias == DEFAULT_ALIAS and DEFAULT_ALIAS not in self._accounts):
+            return self.default_alias
+        return alias
+
+    async def client_for(self, alias: str | None) -> HTTPClient:
+        """Authenticated client for `alias`; the current account stays unchanged."""
+        alias = self._resolve_alias(alias)
         if alias not in self._accounts:
             raise ValueError(f"Unknown account alias: {alias}")
+        client = self._accounts[alias][1]
+        if client.headers is None:
+            await client.auth()
+        return client
+
+    async def _client(self, account: str | None) -> HTTPClient:
+        """Client of `account`, or of the current account when `account` is None."""
+        return self.http_client if account is None else await self.client_for(account)
+
+    async def use_account(self, alias: str):
+        alias = self._resolve_alias(alias)
+        # Switch only after a successful login
+        client = await self.client_for(alias)
         self.current_alias = alias
-        self.http_client = self._accounts[alias][1]
-        if self.http_client.headers is None:
-            await self.http_client.auth()
+        self.http_client = client
 
     async def authenticate(self):
         if self.http_client.headers is None:
@@ -103,6 +124,8 @@ class MediAPI:
             appointments = filter(lambda x: True if city in x["clinic"]["name"] else False, appointments)
         appts = [Appointment(appointment) for appointment in appointments]
         appts = [ap for ap in appts if not is_excluded(ap, exclusions)]
+        for ap in appts:
+            ap.account = self.current_alias
         return appts
 
     async def book_appointment(
@@ -199,7 +222,12 @@ class MediAPI:
     async def update_watch_metadata(self, watch: Watch):
         for spec_item in watch.specialty:
             spec_item.value = "N/A"
-            filters = await self.find_filters(specialty=spec_item.id, region=watch.region.id, search_type=watch.type)
+            filters = await self.find_filters(
+                specialty=spec_item.id,
+                region=watch.region.id,
+                search_type=watch.type,
+                account=watch.account,
+            )
             regions = filters.get("regions", {})
             specialties = filters.get("specialties", {})
 
@@ -269,18 +297,21 @@ class MediAPI:
         region: int | None = None,
         specialty: int | None = None,
         search_type: WatchType = WatchType.STANDARD,
+        account: str | None = None,
     ) -> dict:
+        """Filters depend on the patient in the token; `account=None` uses the current account."""
         filters_url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/search-appointments/filters"
         params = {"SlotSearchType": search_type.value}
         if region:
             params["RegionIds"] = str(region)
         if specialty:
             params["SpecialtyIds"] = str(specialty)
-        response = await self.http_client.get(filters_url, params)
+        client = await self._client(account)
+        response = await client.get(filters_url, params)
         if response is not None and response.status_code == 401:
             log.warning("Response 401. Re-authenticating")
-            await self.http_client.re_auth()
-            response = await self.http_client.get(filters_url, params)
+            await client.re_auth()
+            response = await client.get(filters_url, params)
         if not response:
             return {}
         return response.json()
