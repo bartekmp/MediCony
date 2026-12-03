@@ -69,6 +69,10 @@ class MediAPI:
             await client.auth()
         return client
 
+    async def _client(self, account: str | None) -> HTTPClient:
+        """Client of `account`, or of the current account when `account` is None."""
+        return self.http_client if account is None else await self.client_for(account)
+
     async def use_account(self, alias: str):
         alias = self._resolve_alias(alias)
         # Switch only after a successful login
@@ -221,7 +225,7 @@ class MediAPI:
                 specialty=spec_item.id,
                 region=watch.region.id,
                 search_type=watch.type,
-                account=getattr(watch, "account", None),
+                account=watch.account,
             )
             regions = filters.get("regions", {})
             specialties = filters.get("specialties", {})
@@ -301,7 +305,7 @@ class MediAPI:
             params["RegionIds"] = str(region)
         if specialty:
             params["SpecialtyIds"] = str(specialty)
-        client = self.http_client if account is None else await self.client_for(account)
+        client = await self._client(account)
         response = await client.get(filters_url, params)
         if response is not None and response.status_code == 401:
             log.warning("Response 401. Re-authenticating")
