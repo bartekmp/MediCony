@@ -268,8 +268,8 @@ class MedicoverDbClient(BaseDbLogic):
                             "specialty": appointment.specialty.id,
                             "visitType": appointment.visit_type,
                             "bookingString": appointment.booking_string,
-                            "bookingIdentifier": getattr(appointment, "booking_identifier", None),
-                            "account": getattr(appointment, "account", None),
+                            "bookingIdentifier": appointment.booking_identifier,
+                            "account": appointment.account,
                         })
                         session.commit()
             except SQLAlchemyError as e:
