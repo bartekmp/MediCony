@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v2.5.21 (2026-12-03)
+
+### Bug Fixes
+
+- Keep clinic and doctor when adding a watch ([#161](https://github.com/bartekmp/MediCony/pull/161),
+  [`6a01526`](https://github.com/bartekmp/MediCony/commit/6a0152617fba0ebd47a823a45597acb65fb4e30f))
+
+
 ## v2.5.20 (2026-12-03)
 
 ### Bug Fixes
