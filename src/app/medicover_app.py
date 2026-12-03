@@ -8,7 +8,7 @@ from collections.abc import Awaitable, Callable
 from random import randint
 
 from src.bot.telegram import notify
-from src.config import MediConyConfig
+from src.config import DEFAULT_ALIAS, MediConyConfig
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
@@ -316,7 +316,7 @@ class MedicoverApp:
         if appointment_to_cancel.account:
             alias = (
                 appointment_to_cancel.account
-                if appointment_to_cancel.account != "default"
+                if appointment_to_cancel.account != DEFAULT_ALIAS
                 else self.config.medicover_default_account
             )
             await self.switch_account(alias)
@@ -396,7 +396,7 @@ class MedicoverApp:
             # Switch account for this watch if needed
             target_alias = watch.account or self.config.medicover_default_account
             # Map literal 'default' from persisted watches to the configured default account alias
-            if target_alias == "default":
+            if target_alias == DEFAULT_ALIAS:
                 target_alias = self.config.medicover_default_account
             try:
                 await self.switch_account(target_alias)
