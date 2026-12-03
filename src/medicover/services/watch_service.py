@@ -36,14 +36,14 @@ class WatchService:
     def add_watch(self, **kwargs) -> int:
         """Add a new watch with provided parameters and persist it.
 
-        Expected kwargs: region, city, specialty, clinic, doctor, exclusions, type, start_date,
+        Expected kwargs: region, city, specialty, clinic_id, doctor_id, exclusions, type, start_date,
         end_date, auto_book, time_range, account
         """
         region = kwargs.get("region")
         city = kwargs.get("city", "")
         specialty = kwargs.get("specialty", [])
-        clinic = kwargs.get("clinic")
-        doctor = kwargs.get("doctor")
+        clinic = kwargs.get("clinic_id", kwargs.get("clinic"))
+        doctor = kwargs.get("doctor_id", kwargs.get("doctor"))
         exclusions = kwargs.get("exclusions")
         watch_type = kwargs.get("type", WatchType.STANDARD)
         start_date = kwargs.get("start_date")
