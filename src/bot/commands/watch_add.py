@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import ReplyKeyboardRemove
 
-from src.config import get_config, MediConyConfig
+from src.config import DEFAULT_ALIAS, get_config, MediConyConfig
 from src.bot.shared_utils import (
     abort_and_skip_keyboard,
     abort_keyboard,
@@ -529,7 +529,7 @@ def register_add_watch_handler(
             f"Auto-book:\t\t{data.get('auto_book')}",
             f"Exclusions:\t\t{data.get('exclusions')}",
             f"Type:\t\t\t{data.get('type')}",
-            f"Account:\t\t{data.get('account', 'default')}",
+            f"Account:\t\t{data.get('account', DEFAULT_ALIAS)}",
         ]
         sanitized_data = "\n".join(["❇️ Watch to be added:"] + details)
         log.info("⨂ Watch to be added:")
@@ -550,7 +550,7 @@ def register_add_watch_handler(
                 auto_book=data.get("auto_book"),
                 exclusions=data.get("exclusions"),
                 type=data.get("type"),
-                account=data.get("account", "default"),
+                account=data.get("account", DEFAULT_ALIAS),
             )
             await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
         except Exception as e:

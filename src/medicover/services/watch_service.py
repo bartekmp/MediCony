@@ -4,6 +4,7 @@ Watch service for managing appointment watches.
 
 import datetime
 
+from src.config import DEFAULT_ALIAS
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
@@ -199,7 +200,7 @@ class WatchService:
 
         # If account not provided, set to existing or default if missing
         if "account" not in kwargs:
-            kwargs["account"] = existing_watch.account or "default"
+            kwargs["account"] = existing_watch.account or DEFAULT_ALIAS
 
         # Update in database
         return self.db_client.update_watch(watch_id, **kwargs)
