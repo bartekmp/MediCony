@@ -180,11 +180,8 @@ async def test_search_notifies_when_autobooking_did_not_book():
 
 
 def _api(client) -> MediAPI:
-    api = MediAPI.__new__(MediAPI)
-    api._accounts = {"main": (MagicMock(), client)}
-    api.current_alias = "main"
+    api = MediAPI(MagicMock(), alias="main")
     api.http_client = client
-    api.last_booking_error = None
     return api
 
 
@@ -262,6 +259,17 @@ async def test_http_post_with_status_returns_error_body():
 
     with patch("asyncio.sleep", new=AsyncMock()):
         assert await client.post_with_status("https://example.invalid/x", {}) == (409, {"title": FUTURE_LIMIT_REACHED})
+
+
+async def test_http_post_with_status_ignores_non_dict_body():
+    client = HTTPClient(MagicMock())
+    response = MagicMock(status_code=200, text="[]")
+    response.json.return_value = []
+    client.session = MagicMock()
+    client.session.post.return_value = response
+
+    with patch("asyncio.sleep", new=AsyncMock()):
+        assert await client.post_with_status("https://example.invalid/x", {}) == (200, {})
 
 
 async def test_cli_cancel_awaits_api_and_handles_unknown_id():

@@ -1,5 +1,6 @@
 import asyncio
 import random
+from collections.abc import Callable
 
 import requests
 import tenacity
@@ -57,9 +58,13 @@ class HTTPClient:
         response.raise_for_status()
         return response
 
-    async def post(self, url: str, payload: dict) -> dict:
+    async def _send(self, send: Callable[..., requests.Response], url: str, **kwargs) -> requests.Response:
+        """Call a session method (e.g. `self.session.post`) after a random delay, off the event loop."""
         await asyncio.sleep(random.randint(0, 2))
-        response = self.session.post(url, headers=self.headers, json=payload)
+        return await asyncio.to_thread(send, url, headers=self.headers, **kwargs)
+
+    async def post(self, url: str, payload: dict) -> dict:
+        response = await self._send(self.session.post, url, json=payload)
         if response.status_code == 200:
             return response.json()
         elif response.status_code == 401:
@@ -72,23 +77,21 @@ class HTTPClient:
 
     async def post_with_status(self, url: str, payload: dict) -> tuple[int, dict]:
         """Like post(), but returns (status_code, body) on errors too."""
-        await asyncio.sleep(random.randint(0, 2))
-        response = await asyncio.to_thread(self.session.post, url, headers=self.headers, json=payload)
+        response = await self._send(self.session.post, url, json=payload)
         if response.status_code == 401:
             log.warning("Response 401. Re-authenticating")
             await self.re_auth()
-            response = await asyncio.to_thread(self.session.post, url, headers=self.headers, json=payload)
+            response = await self._send(self.session.post, url, json=payload)
+        if response.status_code != 200:
+            log.error(f"Error {response.status_code}: {response.text}")
         try:
             body = response.json()
         except ValueError:
-            body = {}
-        if response.status_code != 200:
-            log.error(f"Error {response.status_code}: {response.text}")
-        return response.status_code, body if isinstance(body, dict) else {"items": body}
+            body = None
+        return response.status_code, body if isinstance(body, dict) else {}
 
     async def delete(self, url: str) -> dict:
-        await asyncio.sleep(random.randint(0, 2))
-        response = self.session.delete(url, headers=self.headers)
+        response = await self._send(self.session.delete, url)
         if response.status_code == 200:
             # Cancellation returns 200 with an empty body
             return response.json() if response.content else {"status": "Success"}

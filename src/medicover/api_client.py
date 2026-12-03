@@ -19,7 +19,6 @@ BOOKING_URL = f"{GATEWAY_URL}/appointments/api/v2/search-appointments/book-appoi
 
 # Booking error titles (HTTP 409)
 FUTURE_LIMIT_REACHED = "error.futureLimitReached"
-DAY_LIMIT_REACHED = "error.dayLimitReached"
 RATE_LIMIT_REACHED = "error.rateLimitReached"
 
 
