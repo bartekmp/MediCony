@@ -2,6 +2,29 @@
 
 <!-- version list -->
 
+## v2.5.20 (2026-12-03)
+
+### Bug Fixes
+
+- Make multi-account mode resilient to a failing account
+  ([#156](https://github.com/bartekmp/MediCony/pull/156),
+  [`3b760fd`](https://github.com/bartekmp/MediCony/commit/3b760fd1a84ecac4d85918d55335e6d2e9d4a9a7))
+
+### Improvement
+
+- DEFAULT_ALIAS constant, step-by-step userdata example
+  ([#156](https://github.com/bartekmp/MediCony/pull/156),
+  [`3b760fd`](https://github.com/bartekmp/MediCony/commit/3b760fd1a84ecac4d85918d55335e6d2e9d4a9a7))
+
+- Read appointment fields directly when saving
+  ([#156](https://github.com/bartekmp/MediCony/pull/156),
+  [`3b760fd`](https://github.com/bartekmp/MediCony/commit/3b760fd1a84ecac4d85918d55335e6d2e9d4a9a7))
+
+- Read watch.account directly, share client selection
+  ([#156](https://github.com/bartekmp/MediCony/pull/156),
+  [`3b760fd`](https://github.com/bartekmp/MediCony/commit/3b760fd1a84ecac4d85918d55335e6d2e9d4a9a7))
+
+
 ## v2.5.19 (2026-11-04)
 
 ### Bug Fixes
