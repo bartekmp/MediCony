@@ -178,9 +178,17 @@ MediCony robustly handles authentication with the Medicover platform, incorporat
 Credentials can be passed via the `MEDICOVER_USERDATA` environment variable.
 - **Single Account:** `username:password`
 - **Multiple Accounts:** Separate each account with a semicolon `;`, and use the format `alias@base64_user:base64_password`. The first alias defined becomes your default account for CLI actions unless overridden by `--account`.
-Example: `main@am9obg==:cGFzcw==;spouse@YWxpY2U=:c2VjcmV0`
-- A single account in the alias format needs a trailing `;` (`main@am9obg==:cGFzcw==;`), otherwise it is read as a plain `username:password` pair.
+Example: `main@MTIzNDU2:cXdlcnR5MTIz;spouse@NjU0MzIx:c2VjcmV0`
+- A single account in the alias format needs a trailing `;` (`main@MTIzNDU2:cXdlcnR5MTIz;`), otherwise it is read as a plain `username:password` pair.
 - Encode with `echo -n` or `printf %s`. A plain `echo "secret" | base64` also encodes the trailing newline, and Medicover rejects such a password with *Invalid login credentials provided*. MediCony strips trailing line breaks after decoding, but any other whitespace is kept as part of the password.
+
+How to build an entry, step by step:
+1. Your login is `123456` and password `qwerty123`.
+2. Encode the login: `printf '%s' "123456" | base64` -> `MTIzNDU2`
+3. Encode the password: `printf '%s' "qwerty123" | base64` -> `cXdlcnR5MTIz`
+4. Join them with a colon `:` -> `MTIzNDU2:cXdlcnR5MTIz`
+5. Prefix with an alias and `@`, and end with `;`: `main@MTIzNDU2:cXdlcnR5MTIz;`
+6. Add more accounts the same way: `main@MTIzNDU2:cXdlcnR5MTIz;spouse@NjU0MzIx:c2VjcmV0`
 
 Each entry is a **separate Medicover login**: its own username (card number or e-mail), password, MFA challenge and stored session. Use it for every person who logs in to Medicover OnLine on their own, for example a spouse or an adult child. Every watch is bound to one account alias, and specialties, slots and bookings are always those of that account's patient (e.g. paediatric specialties only appear for a child's account).
 

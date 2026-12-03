@@ -10,6 +10,8 @@ from typing import Optional, Dict, Tuple
 
 from base64 import b64decode
 
+DEFAULT_ALIAS: str = "default"
+
 
 def _decode(b64: str) -> str:
     try:
@@ -39,7 +41,7 @@ def parse_medicover_accounts(raw: str) -> Tuple[Dict[str, Tuple[str, str]], str]
     """
     raw = raw.strip()
     accounts: Dict[str, Tuple[str, str]] = {}
-    default_alias = "default"
+    default_alias = DEFAULT_ALIAS
 
     if not raw:
         return accounts, default_alias
@@ -57,7 +59,7 @@ def parse_medicover_accounts(raw: str) -> Tuple[Dict[str, Tuple[str, str]], str]
             # Fallback attempt: treat as single user:pass chunk - process only the first one
             if part.count(":") == 1:
                 user, pwd = part.split(":", 1)
-                alias = "default" if idx == 0 else f"account{idx + 1}"
+                alias = DEFAULT_ALIAS if idx == 0 else f"account{idx + 1}"
                 accounts[alias] = (user, pwd)
                 default_alias = alias
                 # Single account fallback - return immediately, ignore any other parts
@@ -106,7 +108,7 @@ class MediConyConfig:
 
     # Derived / parsed fields (defaults allowed after required fields)
     medicover_accounts: Dict[str, Tuple[str, str]] = field(default_factory=dict)
-    medicover_default_account: str = "default"
+    medicover_default_account: str = DEFAULT_ALIAS
 
     @classmethod
     def from_environment(cls) -> "MediConyConfig":
@@ -139,7 +141,7 @@ class MediConyConfig:
             persist_login_sessions=persist_login_sessions,
             encryption_key=encryption_key,
             medicover_accounts=accounts,
-            medicover_default_account=default_alias if accounts else "default",
+            medicover_default_account=default_alias if accounts else DEFAULT_ALIAS,
         )
 
         config._validate()

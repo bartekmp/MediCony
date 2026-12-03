@@ -1,6 +1,7 @@
 import datetime
 from typing import Dict, Tuple
 
+from src.config import DEFAULT_ALIAS
 from src.http_client import HTTPClient
 from src.logger import log
 from src.medicover.appointment import Appointment
@@ -20,7 +21,7 @@ class MediAPI:
     Additional accounts can be registered via add_account(); switch with use_account().
     """
 
-    def __init__(self, authenticator: Authenticator, alias: str = "default"):
+    def __init__(self, authenticator: Authenticator, alias: str = DEFAULT_ALIAS):
         self._accounts: Dict[str, Tuple[Authenticator, HTTPClient]] = {}
         self.current_alias: str = alias
         self.default_alias: str = alias
@@ -55,7 +56,7 @@ class MediAPI:
 
     def _resolve_alias(self, alias: str | None) -> str:
         """Map None / persisted literal 'default' to the configured default alias."""
-        if alias is None or (alias == "default" and "default" not in self._accounts):
+        if alias is None or (alias == DEFAULT_ALIAS and DEFAULT_ALIAS not in self._accounts):
             return self.default_alias
         return alias
 
