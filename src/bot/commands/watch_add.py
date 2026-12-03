@@ -244,7 +244,7 @@ def register_add_watch_handler(
             doctor = validate_int(message.text)
             if doctor is None:
                 await message.answer(
-                    "❌ Invalid doctor ID. Please enter a valid integer or press *Skip*.",
+                    escape_markdown("❌ Invalid doctor ID. Please enter a valid integer or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -286,7 +286,7 @@ def register_add_watch_handler(
             clinic = validate_int(message.text)
             if clinic is None:
                 await message.answer(
-                    "❌ Invalid clinic ID. Please enter a valid integer or press *Skip*.",
+                    escape_markdown("❌ Invalid clinic ID. Please enter a valid integer or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -448,14 +448,17 @@ def register_add_watch_handler(
             excl = validate_exclusions(message.text)
             if message.text and excl is None:
                 await message.answer(
-                    "❌ Invalid exclusions format. Please enter as doctor:123,345;clinic:777,888 or press *Skip*.",
+                    escape_markdown(
+                        "❌ Invalid exclusions format. "
+                        "Please enter as doctor:123,345;clinic:777,888 or press *Skip*."
+                    ),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
                 return
             if excl and len(excl) > 1000:
                 await message.answer(
-                    "❌ Exclusions too long. Limit to 1000 characters or press *Skip*.",
+                    escape_markdown("❌ Exclusions too long. Limit to 1000 characters or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -485,7 +488,7 @@ def register_add_watch_handler(
                 type_val = t.title()
             else:
                 await message.answer(
-                    "❌ Invalid type. Please enter Standard or Diagnostic Procedure or press *Skip*.",
+                    escape_markdown("❌ Invalid type. Please enter Standard or Diagnostic Procedure or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=id_keyboard(["Standard", "Diagnostic Procedure"], add_skip=True),
                 )
@@ -515,7 +518,7 @@ def register_add_watch_handler(
 
         await message.answer(sanitized_data)
         try:
-            watch_service.add_watch(
+            watch_id = watch_service.add_watch(
                 region=data.get("region"),
                 city=data.get("city"),
                 specialty=data.get("specialty"),
@@ -529,7 +532,10 @@ def register_add_watch_handler(
                 type=data.get("type"),
                 account=data.get("account", "default"),
             )
-            await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
+            if watch_id:
+                await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
+            else:
+                await message.answer("❌ Watch was not saved, see logs.", reply_markup=ReplyKeyboardRemove())
         except Exception as e:
             await message.answer(f"❌ Error adding watch: {e}")
 
