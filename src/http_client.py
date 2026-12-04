@@ -82,10 +82,26 @@ class HTTPClient:
             log.error(f"Error {response.status_code}: {response.text}")
             return {}
 
+    async def post_with_status(self, url: str, payload: dict) -> tuple[int, dict]:
+        """Like post(), but returns (status_code, body) on errors too."""
+        response = await self._send(self.session.post, url, json=payload)
+        if response.status_code == 401:
+            log.warning("Response 401. Re-authenticating")
+            await self.re_auth()
+            response = await self._send(self.session.post, url, json=payload)
+        if response.status_code != 200:
+            log.error(f"Error {response.status_code}: {response.text}")
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        return response.status_code, body if isinstance(body, dict) else {}
+
     async def delete(self, url: str) -> dict:
         response = await self._send(self.session.delete, url)
         if response.status_code == 200:
-            return response.json()
+            # Cancellation returns 200 with an empty body
+            return response.json() if response.content else {"status": "Success"}
         elif response.status_code == 401:
             log.warning("Response 401. Re-authenticating")
             await self.re_auth()

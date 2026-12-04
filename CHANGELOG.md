@@ -2,6 +2,26 @@
 
 <!-- version list -->
 
+## v2.7.0 (2026-12-04)
+
+### Bug Fixes
+
+- Cancelling a booked appointment from the CLI
+  ([#158](https://github.com/bartekmp/MediCony/pull/158),
+  [`218f3a9`](https://github.com/bartekmp/MediCony/commit/218f3a9153752c4a708360d11bb0fdb5e2dc4c18))
+
+### Features
+
+- Autobooking respects booking limits and reschedules planned visits
+  ([#158](https://github.com/bartekmp/MediCony/pull/158),
+  [`218f3a9`](https://github.com/bartekmp/MediCony/commit/218f3a9153752c4a708360d11bb0fdb5e2dc4c18))
+
+### Improvement
+
+- Address review of autobooking ([#158](https://github.com/bartekmp/MediCony/pull/158),
+  [`218f3a9`](https://github.com/bartekmp/MediCony/commit/218f3a9153752c4a708360d11bb0fdb5e2dc4c18))
+
+
 ## v2.6.0 (2026-12-04)
 
 ### Bug Fixes
