@@ -12,6 +12,7 @@ from src.medicover.api_client import MediAPI
 from src.medicover.auth import LoginError
 from src.medicover.services.watch_service import WatchService
 from src.medicover.watch import Watch, WatchTimeRange, WatchType
+from tests.test_db import SqliteDbClient
 
 
 def _b64(value: str) -> str:
@@ -106,23 +107,25 @@ def _watch(watch_id: int, account: str) -> Watch:
     )
 
 
-async def test_watch_list_survives_metadata_failure_of_one_account():
-    db = MagicMock()
-    db.get_watches.return_value = [_watch(1, "main"), _watch(2, "kid")]
-    api = MagicMock()
+async def test_name_cache_refresh_survives_failure_of_one_account():
+    db = SqliteDbClient(":memory:")
+    db.get_watches = lambda: [_watch(1, "main"), _watch(2, "kid")]
+    api = MediAPI(MagicMock(), alias="main")
 
-    async def update(watch):
-        if watch.account == "kid":
+    async def find_filters(**kwargs):
+        if kwargs["account"] == "kid":
             raise LoginError("Invalid login credentials provided")
-        watch.specialty[0].value = "Internista"
+        return {"specialties": [{"id": "158", "value": "Internista"}]}
 
-    api.update_watch_metadata = AsyncMock(side_effect=update)
+    api.find_filters = AsyncMock(side_effect=find_filters)
     service = WatchService(api_client=api, db_client=db)
 
+    await service.refresh_name_cache()
     watches = await service.get_all_watches()
 
     assert [w.id for w in watches] == [1, 2]
     assert watches[0].specialty[0].value == "Internista"
+    assert watches[1].specialty[0].value is None
 
 
 async def test_list_available_filters_passes_account():

@@ -62,6 +62,18 @@ class MedicoverAccountSessionModel(Base):
         }
 
 
+class MedicoverNameCacheModel(Base):
+    """Display-only cache of Medicover id -> name (regions, specialties, clinics, doctors); safe to delete."""
+
+    __tablename__ = "name_cache"
+
+    account = Column(String(64), primary_key=True)
+    kind = Column(String(16), primary_key=True)
+    itemId = Column(String(64), primary_key=True, name="itemid")
+    name = Column(Text)
+    fetchedAt = Column(DateTime, name="fetchedat")
+
+
 class MedicoverAppointmentModel(Base):
     __tablename__ = "appointment"
 

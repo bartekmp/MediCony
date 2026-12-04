@@ -19,6 +19,7 @@ from src.medicover.watch import WatchTimeRange, WatchType, flatten_exclusions, p
 from src.models import (
     MedicoverAccountSessionModel,
     MedicoverAppointmentModel,
+    MedicoverNameCacheModel,
     MedicoverWatchModel,
 )
 
@@ -419,3 +420,50 @@ class MedicoverDbClient(BaseDbLogic):
             except SQLAlchemyError as e:
                 log.error(f"Error saving account session: {e}")
                 raise
+
+    # ------------------------------------------------------------------
+    # Name cache (display only)
+    # ------------------------------------------------------------------
+
+    def get_cached_names(self, account: str) -> dict[str, dict[str, tuple[str, datetime.datetime]]]:
+        """Return {kind: {item_id: (name, fetched_at)}} for one account."""
+        with self._lock:
+            try:
+                with self.get_session() as session:
+                    rows = session.query(MedicoverNameCacheModel).filter(MedicoverNameCacheModel.account == account)
+                    result: dict[str, dict[str, tuple[str, datetime.datetime]]] = {}
+                    for row in rows:
+                        result.setdefault(row.kind, {})[row.itemId] = (row.name, row.fetchedAt)
+                    return result
+            except SQLAlchemyError as e:
+                log.error(f"Error reading name cache: {e}")
+                return {}
+
+    def save_cached_names(self, account: str, kind: str, names: dict[str, str], fetched_at: datetime.datetime):
+        if not names:
+            return
+        with self._lock:
+            try:
+                with self.get_session() as session:
+                    existing = {
+                        row.itemId: row
+                        for row in session.query(MedicoverNameCacheModel).filter(
+                            MedicoverNameCacheModel.account == account,
+                            MedicoverNameCacheModel.kind == kind,
+                            MedicoverNameCacheModel.itemId.in_(list(names)),
+                        )
+                    }
+                    for item_id, name in names.items():
+                        row = existing.get(item_id)
+                        if row:
+                            row.name = name
+                            row.fetchedAt = fetched_at
+                        else:
+                            session.add(
+                                MedicoverNameCacheModel(
+                                    account=account, kind=kind, itemId=item_id, name=name, fetchedAt=fetched_at
+                                )
+                            )
+                    session.commit()
+            except SQLAlchemyError as e:
+                log.error(f"Error saving name cache: {e}")

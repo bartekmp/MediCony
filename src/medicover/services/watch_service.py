@@ -12,6 +12,10 @@ from src.medicover.api_client import MediAPI
 from src.medicover.watch import Watch, WatchTimeRange, WatchType, flatten_exclusions, parse_exclusions
 
 
+NAME_KINDS = ("regions", "specialties", "clinics", "doctors")
+NAME_CACHE_TTL = datetime.timedelta(days=7)
+
+
 class WatchService:
     """Service layer for watch-related operations."""
 
@@ -19,15 +23,61 @@ class WatchService:
         self.api_client = api_client
         self.db_client = db_client
 
+    @staticmethod
+    def _is_fresh(cached: dict, kind: str, item_id, now: datetime.datetime) -> bool:
+        hit = cached.get(kind, {}).get(str(item_id))
+        return bool(hit and hit[1] and now - hit[1] < NAME_CACHE_TTL)
+
+    @staticmethod
+    def _apply_names(watch: Watch, names: dict[str, dict[str, tuple[str, datetime.datetime]]]) -> None:
+        def lookup(kind: str, item_id) -> str | None:
+            hit = names.get(kind, {}).get(str(item_id))
+            return hit[0] if hit else None
+
+        watch.region.value = lookup("regions", watch.region.id)
+        for spec in watch.specialty:
+            spec.value = lookup("specialties", spec.id)
+        if watch.clinic:
+            watch.clinic.value = lookup("clinics", watch.clinic.id)
+        if watch.doctor:
+            watch.doctor.value = lookup("doctors", watch.doctor.id)
+
     async def get_all_watches(self) -> list[Watch]:
-        """Get all watches from database with metadata"""
+        """Get all watches from the database, with names from the name cache; never calls the Medicover API."""
         watches = self.db_client.get_watches()
+        names_by_account: dict[str, dict] = {}
         for watch in watches:
-            try:
-                await self.api_client.update_watch_metadata(watch)
-            except Exception as e:
-                log.warning(f"Couldn't fetch metadata for watch {watch.id} (account {watch.account}): {e}")
+            account = self.api_client.resolve_alias(watch.account)
+            if account not in names_by_account:
+                names_by_account[account] = self.db_client.get_cached_names(account)
+            self._apply_names(watch, names_by_account[account])
         return watches
+
+    async def refresh_name_cache(self) -> None:
+        """Fetch names for watches whose ids are missing from the name cache or older than NAME_CACHE_TTL."""
+        now = datetime.datetime.now()
+        for watch in self.db_client.get_watches():
+            account = self.api_client.resolve_alias(watch.account)
+            cached = self.db_client.get_cached_names(account)
+            extra = [("clinics", watch.clinic), ("doctors", watch.doctor)]
+            for spec in watch.specialty:
+                wanted = [("regions", watch.region), ("specialties", spec)] + [(k, v) for k, v in extra if v]
+                if all(self._is_fresh(cached, kind, item.id, now) for kind, item in wanted):
+                    continue
+                try:
+                    filters = await self.api_client.find_filters(
+                        specialty=spec.id, region=watch.region.id, search_type=watch.type, account=watch.account
+                    )
+                except Exception as e:
+                    log.warning(f"Name cache: couldn't fetch names for watch {watch.id} (account {account}): {e}")
+                    break
+                for kind in NAME_KINDS:
+                    names = {
+                        str(i["id"]): i["value"] for i in filters.get(kind) or [] if i.get("id") and i.get("value")
+                    }
+                    self.db_client.save_cached_names(account, kind, names, now)
+                    for item_id, name in names.items():
+                        cached.setdefault(kind, {})[item_id] = (name, now)
 
     def get_watch(self, watch_id: int) -> Watch | None:
         """Get a single watch by ID"""
