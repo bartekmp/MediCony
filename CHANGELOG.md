@@ -2,6 +2,34 @@
 
 <!-- version list -->
 
+## v2.6.0 (2026-12-04)
+
+### Bug Fixes
+
+- Make multi-account mode resilient to a failing account
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+### Features
+
+- Linked profiles (children) via OAuth token exchange
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+### Improvement
+
+- Address review of linked profiles ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+- DEFAULT_ALIAS constant, step-by-step userdata example
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+- Read appointment fields directly when saving
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+
 ## v2.5.22 (2026-12-04)
 
 ### Bug Fixes
