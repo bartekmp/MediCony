@@ -2,6 +2,50 @@
 
 <!-- version list -->
 
+## v2.6.0 (2026-12-04)
+
+### Bug Fixes
+
+- Make multi-account mode resilient to a failing account
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+### Features
+
+- Linked profiles (children) via OAuth token exchange
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+### Improvement
+
+- Address review of linked profiles ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+- DEFAULT_ALIAS constant, step-by-step userdata example
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+- Read appointment fields directly when saving
+  ([#157](https://github.com/bartekmp/MediCony/pull/157),
+  [`fd103aa`](https://github.com/bartekmp/MediCony/commit/fd103aa4c14ae61365848aa8b5a675c747d49366))
+
+
+## v2.5.22 (2026-12-04)
+
+### Bug Fixes
+
+- Persist exclusions when adding a watch ([#163](https://github.com/bartekmp/MediCony/pull/163),
+  [`85a2f24`](https://github.com/bartekmp/MediCony/commit/85a2f242faca7c5430082e907db89cc100808a83))
+
+
+## v2.5.21 (2026-12-03)
+
+### Bug Fixes
+
+- Keep clinic and doctor when adding a watch ([#161](https://github.com/bartekmp/MediCony/pull/161),
+  [`6a01526`](https://github.com/bartekmp/MediCony/commit/6a0152617fba0ebd47a823a45597acb65fb4e30f))
+
+
 ## v2.5.20 (2026-12-03)
 
 ### Bug Fixes
