@@ -31,7 +31,22 @@ from src.medicover.services.watch_service import WatchService
 from src.medicover.watch import (
     GENERAL_PRACTITIONER_SPECIALTIES,
     GENERAL_PRACTITIONER_SPECIALTIES_LABEL,
+    general_practitioner_specialties_for,
 )
+
+
+FAVOURITE_MARK = "⭐ "
+
+
+def specialty_button(specialty: dict, favourites: set[str]) -> str:
+    """Button label `ID: name`, marked when the patient has used the specialty before."""
+    mark = FAVOURITE_MARK if str(specialty["id"]) in favourites else ""
+    return f"{mark}{specialty['id']}: {str(specialty['value']).strip()}"
+
+
+def parse_specialty_id(text: str) -> int:
+    """Specialty ID from a typed ID or from a label made by specialty_button()."""
+    return int(text.removeprefix(FAVOURITE_MARK.strip()).split(":")[0])
 
 
 class AddWatchStates(StatesGroup):
@@ -169,10 +184,11 @@ def register_add_watch_handler(
             await state.clear()
             return
 
-        specialty_names = [f"{s['id']}: {s['value']}" for s in specialties]
-        # Add GP button at the top
-        gp_label = GENERAL_PRACTITIONER_SPECIALTIES_LABEL
-        keyboard_items = [gp_label] + specialty_names
+        specialties, favourites = await watch_service.sort_specialties_by_history(specialties, data.get("account"))
+        specialty_names = [specialty_button(s, favourites) for s in specialties]
+        gp_specialties = general_practitioner_specialties_for(s.get("id") for s in specialties)
+        await state.update_data(gp_specialties=gp_specialties)
+        keyboard_items = ([GENERAL_PRACTITIONER_SPECIALTIES_LABEL] if gp_specialties else []) + specialty_names
         await message.answer(
             "💡 Available specialties:",
             reply_markup=two_column_keyboard(keyboard_items),
@@ -196,10 +212,10 @@ def register_add_watch_handler(
         elif message.text:
             text = message.text.strip()
             if text == GENERAL_PRACTITIONER_SPECIALTIES_LABEL:
-                specialty = GENERAL_PRACTITIONER_SPECIALTIES
+                specialty = (await state.get_data()).get("gp_specialties") or GENERAL_PRACTITIONER_SPECIALTIES
             else:
                 try:
-                    specialty = [int(text.split(": ")[0].strip())]
+                    specialty = [parse_specialty_id(text)]
                 except Exception:
                     await message.answer(
                         escape_markdown("❌ Invalid specialty ID(s). Please enter valid ID(s) or Abort."),

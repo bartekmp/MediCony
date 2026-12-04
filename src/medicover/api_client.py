@@ -1,4 +1,5 @@
 import datetime
+import time
 from typing import Dict, Tuple
 
 from src.config import DEFAULT_ALIAS
@@ -6,12 +7,15 @@ from src.http_client import HTTPClient
 from src.logger import log
 from src.medicover.appointment import Appointment
 from src.medicover.auth import Authenticator
+from src.medicover.dependent_auth import DependentAuthenticator, list_available_profiles
 from src.medicover.matchers import (
     is_excluded,
     match_single_appointment,
     match_single_appointment_to_be_canceled,
 )
 from src.medicover.watch import Watch, WatchExclusions, WatchType
+
+HISTORY_CACHE_TTL_SECONDS = 7 * 24 * 3600
 
 
 class MediAPI:
@@ -21,10 +25,13 @@ class MediAPI:
     Additional accounts can be registered via add_account(); switch with use_account().
     """
 
-    def __init__(self, authenticator: Authenticator, alias: str = DEFAULT_ALIAS):
+    def __init__(self, authenticator: Authenticator, alias: str = DEFAULT_ALIAS, default_alias: str | None = None):
         self._accounts: Dict[str, Tuple[Authenticator, HTTPClient]] = {}
         self.current_alias: str = alias
-        self.default_alias: str = alias
+        # May be a linked profile, registered after construction with add_dependent()
+        self.default_alias: str = default_alias or alias
+        # alias -> (time stored, visits)
+        self._appointment_history: dict[str, tuple[float, list[dict]]] = {}
         self._add_account_internal(alias, authenticator)
         self.http_client = self._accounts[self.current_alias][1]
 
@@ -54,7 +61,20 @@ class MediAPI:
             ),
         )
 
-    def _resolve_alias(self, alias: str | None) -> str:
+    def add_dependent(self, alias: str, holder_alias: str, mrn: str | int):
+        if holder_alias not in self._accounts:
+            raise ValueError(f"Unknown holder account alias: {holder_alias}")
+        holder_client = self._accounts[holder_alias][1]
+        self._add_account_internal(alias, DependentAuthenticator(holder_client, mrn, alias=alias))
+
+    async def list_profiles(self, holder_alias: str | None = None) -> list[dict]:
+        alias = self.resolve_alias(holder_alias)
+        authenticator, client = self._accounts[alias]
+        if isinstance(authenticator, DependentAuthenticator):
+            client = authenticator.holder_client
+        return await list_available_profiles(client)
+
+    def resolve_alias(self, alias: str | None) -> str:
         """Map None / persisted literal 'default' to the configured default alias."""
         if alias is None or (alias == DEFAULT_ALIAS and DEFAULT_ALIAS not in self._accounts):
             return self.default_alias
@@ -62,7 +82,7 @@ class MediAPI:
 
     async def client_for(self, alias: str | None) -> HTTPClient:
         """Authenticated client for `alias`; the current account stays unchanged."""
-        alias = self._resolve_alias(alias)
+        alias = self.resolve_alias(alias)
         if alias not in self._accounts:
             raise ValueError(f"Unknown account alias: {alias}")
         client = self._accounts[alias][1]
@@ -75,7 +95,7 @@ class MediAPI:
         return self.http_client if account is None else await self.client_for(account)
 
     async def use_account(self, alias: str):
-        alias = self._resolve_alias(alias)
+        alias = self.resolve_alias(alias)
         # Switch only after a successful login
         client = await self.client_for(alias)
         self.current_alias = alias
@@ -166,6 +186,7 @@ class MediAPI:
             return None
 
         appointment_to_book.booking_identifier = response.get("appointmentId", None)
+        self.invalidate_appointment_history(self.current_alias)
         # Tag with current account alias for persistence
         try:
             appointment_to_book.account = self.current_alias
@@ -287,10 +308,35 @@ class MediAPI:
         cancel_url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/appointments/"
         response = await self.http_client.delete(f"{cancel_url}{cancel_string}")
         if response["status"] == "Success":
+            self.invalidate_appointment_history(self.current_alias)
             return True
         else:
             log.error(f"Couldn't cancel the appointment, error: {response['errorDetails']}")
             return False
+
+    def invalidate_appointment_history(self, account: str | None = None):
+        if account is None:
+            self._appointment_history.clear()
+        else:
+            self._appointment_history.pop(self.resolve_alias(account), None)
+
+    async def get_appointment_history(self, account: str | None = None) -> list[dict]:
+        alias = self.resolve_alias(account) if account is not None else self.current_alias
+        cached = self._appointment_history.get(alias)
+        if cached:
+            stored_at, visits = cached
+            if time.monotonic() - stored_at < HISTORY_CACHE_TTL_SECONDS:
+                return list(visits)
+
+        client = await self._client(account)
+        url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/appointments"
+        visits: list[dict] = []
+        for state in ("Planned", "Past"):
+            response = await client.get(url, {"AppointmentState": state, "Page": 1, "PageSize": 200})
+            if response:
+                visits.extend(response.json().get("items", []))
+        self._appointment_history[alias] = (time.monotonic(), visits)
+        return list(visits)
 
     async def find_filters(
         self,

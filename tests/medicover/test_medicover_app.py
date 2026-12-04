@@ -12,6 +12,7 @@ def test_medicover_app_persistence_disabled():
     config.medicover_default_account = "default"
     config.medicover_accounts = {"default": ("user", "pass")}
     config.persist_login_sessions = False
+    config.medicover_dependents = {}
 
     # Mock get_account behavior
     config.get_account.return_value = ("user", "pass")
@@ -39,6 +40,7 @@ def test_medicover_app_persistence_enabled():
     config.medicover_default_account = "default"
     config.medicover_accounts = {"default": ("user", "pass"), "second": ("u2", "p2")}
     config.persist_login_sessions = True
+    config.medicover_dependents = {}
 
     def mock_get_account(alias):
         return ("user", "pass") if alias == "default" else ("u2", "p2")

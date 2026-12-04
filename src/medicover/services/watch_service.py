@@ -162,6 +162,36 @@ class WatchService:
         """Remove a watch by ID"""
         return self.db_client.remove_watch(watch_id)
 
+    async def sort_specialties_by_history(
+        self, specialties: list[dict], account: str | None = None
+    ) -> tuple[list[dict], set[str]]:
+        """Used ones first (visits + watches; ties: latest visit), rest alphabetical -> (specialties, used ids)."""
+        usage: dict[str, list] = {}  # specialty id -> [count, latest visit date]
+        try:
+            history = await self.api_client.get_appointment_history(account)
+        except Exception as e:
+            log.warning(f"Couldn't fetch appointment history to sort specialties: {e}")
+            history = []
+        for visit in history:
+            specialty_id = str((visit.get("specialty") or {}).get("id", ""))
+            entry = usage.setdefault(specialty_id, [0, ""])
+            entry[0] += 1
+            entry[1] = max(entry[1], str(visit.get("appointmentDate") or visit.get("date") or ""))
+
+        alias = self.api_client.resolve_alias(account)
+        for watch in self.db_client.get_watches():
+            if self.api_client.resolve_alias(watch.account) == alias:
+                for specialty in watch.specialty:
+                    usage.setdefault(str(specialty.id), [0, ""])[0] += 1
+
+        favourites = [s for s in specialties if str(s.get("id")) in usage]
+        favourites.sort(key=lambda s: tuple(usage[str(s.get("id"))]), reverse=True)
+        others = sorted(
+            (s for s in specialties if str(s.get("id")) not in usage),
+            key=lambda s: str(s.get("value", "")).strip().casefold(),
+        )
+        return favourites + others, {str(s.get("id")) for s in favourites}
+
     async def list_available_filters(self, filter_type: str, **kwargs):
         """
         Get available filters for creating/updating watches.

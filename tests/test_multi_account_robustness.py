@@ -45,6 +45,7 @@ def _api_with_accounts(main_client, kid_client) -> MediAPI:
     api._accounts = {"main": (MagicMock(), main_client), "kid": (MagicMock(), kid_client)}
     api.current_alias = "main"
     api.default_alias = "main"
+    api._appointment_history = {}
     api.http_client = main_client
     return api
 
