@@ -2,6 +2,42 @@
 
 <!-- version list -->
 
+## v2.8.0 (2026-12-04)
+
+### Bug Fixes
+
+- Bot answers from local data while Medicover is unreachable
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+- Make multi-account mode resilient to a failing account
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+### Features
+
+- Linked profiles (children) via OAuth token exchange
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+### Improvement
+
+- Address review of linked profiles ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+- DEFAULT_ALIAS constant, step-by-step userdata example
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+- Read appointment fields directly when saving
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+- Read watch.account directly, share client selection
+  ([#160](https://github.com/bartekmp/MediCony/pull/160),
+  [`9622035`](https://github.com/bartekmp/MediCony/commit/9622035c0071b2482c63dc873ee413f4352c6462))
+
+
 ## v2.7.0 (2026-12-04)
 
 ### Bug Fixes
