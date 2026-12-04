@@ -4,11 +4,12 @@ Watch service for managing appointment watches.
 
 import datetime
 
+from src.config import DEFAULT_ALIAS
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
 from src.medicover.api_client import MediAPI
-from src.medicover.watch import Watch, WatchTimeRange, WatchType, flatten_exclusions
+from src.medicover.watch import Watch, WatchTimeRange, WatchType, flatten_exclusions, parse_exclusions
 
 
 class WatchService:
@@ -22,7 +23,10 @@ class WatchService:
         """Get all watches from database with metadata"""
         watches = self.db_client.get_watches()
         for watch in watches:
-            await self.api_client.update_watch_metadata(watch)
+            try:
+                await self.api_client.update_watch_metadata(watch)
+            except Exception as e:
+                log.warning(f"Couldn't fetch metadata for watch {watch.id} (account {watch.account}): {e}")
         return watches
 
     def get_watch(self, watch_id: int) -> Watch | None:
@@ -32,14 +36,14 @@ class WatchService:
     def add_watch(self, **kwargs) -> int:
         """Add a new watch with provided parameters and persist it.
 
-        Expected kwargs: region, city, specialty, clinic, doctor, exclusions, type, start_date,
+        Expected kwargs: region, city, specialty, clinic_id, doctor_id, exclusions, type, start_date,
         end_date, auto_book, time_range, account
         """
         region = kwargs.get("region")
         city = kwargs.get("city", "")
         specialty = kwargs.get("specialty", [])
-        clinic = kwargs.get("clinic")
-        doctor = kwargs.get("doctor")
+        clinic = kwargs.get("clinic_id", kwargs.get("clinic"))
+        doctor = kwargs.get("doctor_id", kwargs.get("doctor"))
         exclusions = kwargs.get("exclusions")
         watch_type = kwargs.get("type", WatchType.STANDARD)
         start_date = kwargs.get("start_date")
@@ -74,6 +78,9 @@ class WatchService:
                     doctor = IdValue(id=int(doctor), value="")
                 else:
                     doctor = None
+
+            if isinstance(exclusions, str):
+                exclusions = parse_exclusions(exclusions)
 
             specialty_list: list[IdValue] = []
             if specialty:
@@ -146,7 +153,7 @@ class WatchService:
 
         # If account not provided, set to existing or default if missing
         if "account" not in kwargs:
-            kwargs["account"] = existing_watch.account or "default"
+            kwargs["account"] = existing_watch.account or DEFAULT_ALIAS
 
         # Update in database
         return self.db_client.update_watch(watch_id, **kwargs)
@@ -154,6 +161,36 @@ class WatchService:
     def remove_watch(self, watch_id: int):
         """Remove a watch by ID"""
         return self.db_client.remove_watch(watch_id)
+
+    async def sort_specialties_by_history(
+        self, specialties: list[dict], account: str | None = None
+    ) -> tuple[list[dict], set[str]]:
+        """Used ones first (visits + watches; ties: latest visit), rest alphabetical -> (specialties, used ids)."""
+        usage: dict[str, list] = {}  # specialty id -> [count, latest visit date]
+        try:
+            history = await self.api_client.get_appointment_history(account)
+        except Exception as e:
+            log.warning(f"Couldn't fetch appointment history to sort specialties: {e}")
+            history = []
+        for visit in history:
+            specialty_id = str((visit.get("specialty") or {}).get("id", ""))
+            entry = usage.setdefault(specialty_id, [0, ""])
+            entry[0] += 1
+            entry[1] = max(entry[1], str(visit.get("appointmentDate") or visit.get("date") or ""))
+
+        alias = self.api_client.resolve_alias(account)
+        for watch in self.db_client.get_watches():
+            if self.api_client.resolve_alias(watch.account) == alias:
+                for specialty in watch.specialty:
+                    usage.setdefault(str(specialty.id), [0, ""])[0] += 1
+
+        favourites = [s for s in specialties if str(s.get("id")) in usage]
+        favourites.sort(key=lambda s: tuple(usage[str(s.get("id"))]), reverse=True)
+        others = sorted(
+            (s for s in specialties if str(s.get("id")) not in usage),
+            key=lambda s: str(s.get("value", "")).strip().casefold(),
+        )
+        return favourites + others, {str(s.get("id")) for s in favourites}
 
     async def list_available_filters(self, filter_type: str, **kwargs):
         """
@@ -163,9 +200,12 @@ class WatchService:
         region = kwargs.get("region")
         specialty = kwargs.get("specialty")
         search_type = kwargs.get("search_type", WatchType.STANDARD)
+        account = kwargs.get("account")
 
         # Fetch filters from API
-        filters_data = await self.api_client.find_filters(region=region, specialty=specialty, search_type=search_type)
+        filters_data = await self.api_client.find_filters(
+            region=region, specialty=specialty, search_type=search_type, account=account
+        )
 
         # Return the requested filter type
         filter_type = filter_type.lower()

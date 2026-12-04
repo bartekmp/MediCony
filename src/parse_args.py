@@ -115,6 +115,14 @@ def command_line_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("list-accounts", help="List configured Medicover account aliases")
 
     ########################################
+    # list-profiles
+    list_profiles = subparsers.add_parser(
+        "list-profiles",
+        help="List profiles (holder and linked children) available to an account, to configure MEDICOVER_DEPENDENTS",
+    )
+    list_profiles.add_argument("-A", "--account", required=False, type=str, help="Holder account alias")
+
+    ########################################
     # add-watch
     add_watch = subparsers.add_parser("add-watch", help="Add watch")
     add_watch.add_argument("-r", "--region", required=True, type=int, help="Region ID")

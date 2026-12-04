@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable
 from random import randint
 
 from src.bot.telegram import notify
-from src.config import MediConyConfig
+from src.config import DEFAULT_ALIAS, MediConyConfig
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
@@ -63,15 +63,22 @@ class MedicoverApp:
             return kwargs
 
         # Initialize MediAPI with default account authenticator and register others lazily
-        user, pwd = config.get_account(self.default_account)
+        # A dependent cannot be the base account; authenticate() switches to it
+        base_account = self.default_account
+        if base_account in config.medicover_dependents:
+            base_account = config.medicover_dependents[base_account][0]
+        user, pwd = config.get_account(base_account)
         self.api_client = MediAPI(
-            Authenticator(f"{user}:{pwd}", **get_auth_kwargs(self.default_account)),
-            alias=self.default_account,
+            Authenticator(f"{user}:{pwd}", **get_auth_kwargs(base_account)),
+            alias=base_account,
+            default_alias=config.medicover_default_account,
         )
         # Register additional accounts for lazy use
         for alias, (u, p) in config.medicover_accounts.items():
-            if alias != self.default_account:
+            if alias != base_account:
                 self.api_client.add_account(alias, u, p, **get_auth_kwargs(alias))
+        for alias, (holder_alias, mrn) in config.medicover_dependents.items():
+            self.api_client.add_dependent(alias, holder_alias, mrn)
 
         # Services depending on API/DB
         self.watch_service = WatchService(self.api_client, self.db_client)  # type: ignore[arg-type]
@@ -87,14 +94,17 @@ class MedicoverApp:
             authenticator.mfa_result_callback = callback
 
     async def switch_account(self, alias: str):
-        if alias == self.default_account:
+        if alias == self.default_account and self.api_client.current_alias == alias:
             return
         await self.api_client.use_account(alias)
         self.default_account = alias
 
     async def authenticate(self):
         """Authenticate with Medicover API (ensures default account session)."""
-        await self.api_client.authenticate()
+        if self.api_client.current_alias != self.default_account:
+            await self.api_client.use_account(self.default_account)
+        else:
+            await self.api_client.authenticate()
 
     async def find_appointment(self):
         """Find appointments with the given parameters, log them and send a notification if requested."""
@@ -311,7 +321,7 @@ class MedicoverApp:
         if appointment_to_cancel.account:
             alias = (
                 appointment_to_cancel.account
-                if appointment_to_cancel.account != "default"
+                if appointment_to_cancel.account != DEFAULT_ALIAS
                 else self.config.medicover_default_account
             )
             await self.switch_account(alias)
@@ -450,7 +460,7 @@ class MedicoverApp:
             # Switch account for this watch if needed
             target_alias = watch.account or self.config.medicover_default_account
             # Map literal 'default' from persisted watches to the configured default account alias
-            if target_alias == "default":
+            if target_alias == DEFAULT_ALIAS:
                 target_alias = self.config.medicover_default_account
             try:
                 await self.switch_account(target_alias)

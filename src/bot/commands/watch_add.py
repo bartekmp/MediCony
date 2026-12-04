@@ -4,7 +4,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import ReplyKeyboardRemove
 
-from src.config import get_config, MediConyConfig
+from src.config import DEFAULT_ALIAS, get_config, MediConyConfig
 from src.bot.shared_utils import (
     abort_and_skip_keyboard,
     abort_keyboard,
@@ -31,7 +31,22 @@ from src.medicover.services.watch_service import WatchService
 from src.medicover.watch import (
     GENERAL_PRACTITIONER_SPECIALTIES,
     GENERAL_PRACTITIONER_SPECIALTIES_LABEL,
+    general_practitioner_specialties_for,
 )
+
+
+FAVOURITE_MARK = "⭐ "
+
+
+def specialty_button(specialty: dict, favourites: set[str]) -> str:
+    """Button label `ID: name`, marked when the patient has used the specialty before."""
+    mark = FAVOURITE_MARK if str(specialty["id"]) in favourites else ""
+    return f"{mark}{specialty['id']}: {str(specialty['value']).strip()}"
+
+
+def parse_specialty_id(text: str) -> int:
+    """Specialty ID from a typed ID or from a label made by specialty_button()."""
+    return int(text.removeprefix(FAVOURITE_MARK.strip()).split(":")[0])
 
 
 class AddWatchStates(StatesGroup):
@@ -159,17 +174,21 @@ def register_add_watch_handler(
 
         city = None if message.text and is_skip(message.text) else validate_str(message.text)
         await state.update_data(city=city)
-        region = (await state.get_data()).get("region")
-        specialties = await watch_service.list_available_filters("specialties", region=region)
+        data = await state.get_data()
+        region = data.get("region")
+        specialties = await watch_service.list_available_filters(
+            "specialties", region=region, account=data.get("account")
+        )
         if not specialties:
             await message.answer("❌ Couldn't get specialties.", reply_markup=ReplyKeyboardRemove())
             await state.clear()
             return
 
-        specialty_names = [f"{s['id']}: {s['value']}" for s in specialties]
-        # Add GP button at the top
-        gp_label = GENERAL_PRACTITIONER_SPECIALTIES_LABEL
-        keyboard_items = [gp_label] + specialty_names
+        specialties, favourites = await watch_service.sort_specialties_by_history(specialties, data.get("account"))
+        specialty_names = [specialty_button(s, favourites) for s in specialties]
+        gp_specialties = general_practitioner_specialties_for(s.get("id") for s in specialties)
+        await state.update_data(gp_specialties=gp_specialties)
+        keyboard_items = ([GENERAL_PRACTITIONER_SPECIALTIES_LABEL] if gp_specialties else []) + specialty_names
         await message.answer(
             "💡 Available specialties:",
             reply_markup=two_column_keyboard(keyboard_items),
@@ -193,10 +212,10 @@ def register_add_watch_handler(
         elif message.text:
             text = message.text.strip()
             if text == GENERAL_PRACTITIONER_SPECIALTIES_LABEL:
-                specialty = GENERAL_PRACTITIONER_SPECIALTIES
+                specialty = (await state.get_data()).get("gp_specialties") or GENERAL_PRACTITIONER_SPECIALTIES
             else:
                 try:
-                    specialty = [int(text.split(": ")[0].strip())]
+                    specialty = [parse_specialty_id(text)]
                 except Exception:
                     await message.answer(
                         escape_markdown("❌ Invalid specialty ID(s). Please enter valid ID(s) or Abort."),
@@ -215,7 +234,9 @@ def register_add_watch_handler(
         specialty_ids = data.get("specialty")
         # For doctor/clinic filter, use first specialty id if list
         specialty_id = specialty_ids[0] if isinstance(specialty_ids, list) and specialty_ids else specialty_ids
-        doctors = await watch_service.list_available_filters("doctors", region=region, specialty=specialty_id)
+        doctors = await watch_service.list_available_filters(
+            "doctors", region=region, specialty=specialty_id, account=data.get("account")
+        )
         if available_doctors := "".join([f"  *{d['id']}* : {escape_markdown(d['value'])}\n" for d in doctors]):
             await message.answer(
                 "💡 Available doctors in given region:\n" + available_doctors,
@@ -244,7 +265,7 @@ def register_add_watch_handler(
             doctor = validate_int(message.text)
             if doctor is None:
                 await message.answer(
-                    "❌ Invalid doctor ID. Please enter a valid integer or press *Skip*.",
+                    escape_markdown("❌ Invalid doctor ID. Please enter a valid integer or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -257,7 +278,9 @@ def register_add_watch_handler(
         specialty_ids = data.get("specialty")
         # For doctor/clinic filter, use first specialty id if list
         specialty_id = specialty_ids[0] if isinstance(specialty_ids, list) and specialty_ids else specialty_ids
-        clinics = await watch_service.list_available_filters("clinics", region=region, specialty=specialty_id)
+        clinics = await watch_service.list_available_filters(
+            "clinics", region=region, specialty=specialty_id, account=data.get("account")
+        )
         if available_clinics := "".join([f"  *{c['id']}* : {escape_markdown(c['value'])}\n" for c in clinics]):
             await message.answer(
                 "💡 Available clinics in given region:\n" + available_clinics,
@@ -286,7 +309,7 @@ def register_add_watch_handler(
             clinic = validate_int(message.text)
             if clinic is None:
                 await message.answer(
-                    "❌ Invalid clinic ID. Please enter a valid integer or press *Skip*.",
+                    escape_markdown("❌ Invalid clinic ID. Please enter a valid integer or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -448,14 +471,17 @@ def register_add_watch_handler(
             excl = validate_exclusions(message.text)
             if message.text and excl is None:
                 await message.answer(
-                    "❌ Invalid exclusions format. Please enter as doctor:123,345;clinic:777,888 or press *Skip*.",
+                    escape_markdown(
+                        "❌ Invalid exclusions format. "
+                        "Please enter as doctor:123,345;clinic:777,888 or press *Skip*."
+                    ),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
                 return
             if excl and len(excl) > 1000:
                 await message.answer(
-                    "❌ Exclusions too long. Limit to 1000 characters or press *Skip*.",
+                    escape_markdown("❌ Exclusions too long. Limit to 1000 characters or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=abort_and_skip_keyboard(),
                 )
@@ -485,7 +511,7 @@ def register_add_watch_handler(
                 type_val = t.title()
             else:
                 await message.answer(
-                    "❌ Invalid type. Please enter Standard or Diagnostic Procedure or press *Skip*.",
+                    escape_markdown("❌ Invalid type. Please enter Standard or Diagnostic Procedure or press *Skip*."),
                     parse_mode="MarkdownV2",
                     reply_markup=id_keyboard(["Standard", "Diagnostic Procedure"], add_skip=True),
                 )
@@ -506,7 +532,7 @@ def register_add_watch_handler(
             f"Auto-book:\t\t{data.get('auto_book')}",
             f"Exclusions:\t\t{data.get('exclusions')}",
             f"Type:\t\t\t{data.get('type')}",
-            f"Account:\t\t{data.get('account', 'default')}",
+            f"Account:\t\t{data.get('account', DEFAULT_ALIAS)}",
         ]
         sanitized_data = "\n".join(["❇️ Watch to be added:"] + details)
         log.info("⨂ Watch to be added:")
@@ -515,7 +541,7 @@ def register_add_watch_handler(
 
         await message.answer(sanitized_data)
         try:
-            watch_service.add_watch(
+            watch_id = watch_service.add_watch(
                 region=data.get("region"),
                 city=data.get("city"),
                 specialty=data.get("specialty"),
@@ -527,9 +553,12 @@ def register_add_watch_handler(
                 auto_book=data.get("auto_book"),
                 exclusions=data.get("exclusions"),
                 type=data.get("type"),
-                account=data.get("account", "default"),
+                account=data.get("account", DEFAULT_ALIAS),
             )
-            await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
+            if watch_id:
+                await message.answer("✅ Watch added successfully!", reply_markup=ReplyKeyboardRemove())
+            else:
+                await message.answer("❌ Watch was not saved, see logs.", reply_markup=ReplyKeyboardRemove())
         except Exception as e:
             await message.answer(f"❌ Error adding watch: {e}")
 
