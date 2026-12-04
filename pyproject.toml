@@ -106,5 +106,5 @@ allowed_tags = [
     "doc"
 ]
 default_bump_level = 0
-parse_squash_commits = true
+parse_squash_commits = false
 ignore_merge_commits = true
