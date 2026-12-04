@@ -3,6 +3,7 @@ MedicoverApp module handling all Medicover-related functionality.
 """
 
 import asyncio
+import datetime
 from argparse import Namespace
 from collections.abc import Awaitable, Callable
 from random import randint
@@ -12,7 +13,7 @@ from src.config import DEFAULT_ALIAS, MediConyConfig
 from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
-from src.medicover.api_client import MediAPI
+from src.medicover.api_client import FUTURE_LIMIT_REACHED, RATE_LIMIT_REACHED, MediAPI
 from src.medicover.appointment import Appointment
 from src.medicover.auth import (
     Authenticator,
@@ -22,6 +23,9 @@ from src.medicover.presenters import log_entities, log_entities_with_info
 from src.medicover.services.watch_service import WatchService
 from src.medicover.stdin_mfa_provider import stdin_mfa_provider
 from src.medicover.watch import Watch, WatchActiveStatus, WatchType, is_within
+
+# Per watch and specialty in one search cycle
+MAX_AUTOBOOK_ATTEMPTS = 3
 
 
 class MedicoverApp:
@@ -311,6 +315,7 @@ class MedicoverApp:
         )
         if not filtered_appointments_by_id:
             log.error(f"No appointment with ID: {self.args.id} was found")
+            return
 
         id, appointment_to_cancel = filtered_appointments_by_id[0]
         if appointment_to_cancel.account:
@@ -321,51 +326,110 @@ class MedicoverApp:
             )
             await self.switch_account(alias)
         # Send a DELETE cancel request
-        if self.api_client.cancel_appointment(appointment_to_cancel):
+        if await self.api_client.cancel_appointment(appointment_to_cancel):
             log.info(f"Appointment with ID: {id} was successfully canceled")
         else:
             log.error(f"Canceling appointment with ID {id} was unsuccessful")
 
-    async def autobook_appointment(self, watch: Watch, specialty: IdValue, found_appointments: list[Appointment]):
-        """Automatically book an appointment based on watch criteria."""
-        # Check if watch is valid
+    async def autobook_appointment(
+        self, watch: Watch, specialty: IdValue, found_appointments: list[Appointment]
+    ) -> bool:
+        """Book the earliest matching slot, or move the planned visit of that specialty to it if earlier."""
         if not watch.start_date:
             log.error("Autobooking requires --start-date/-ds argument while adding a watch, skipping autobooking")
-            return
+            return False
 
-        # Filter out appointments outside the book_start_date and book_end_date range
-        matching_appointment = match_within_date_range(
-            specialty.id,
-            watch.clinic.id if watch.clinic else None,
-            watch.doctor.id if watch.doctor else None,
-            watch.start_date,
-            watch.end_date,
-            found_appointments,
-        )
-        # Autobooking, book first available appointment, if not, continue with next ones
-        for appointment in matching_appointment:
-            # Find appointments that are in the given watch time range
-            if is_within(watch.time_range, appointment.date_time.time()):
-                log.info("Autobooking appointment:")
-                log_entities([appointment])
+        candidates = [
+            appointment
+            for appointment in match_within_date_range(
+                specialty.id,
+                watch.clinic.id if watch.clinic else None,
+                watch.doctor.id if watch.doctor else None,
+                watch.start_date,
+                watch.end_date,
+                found_appointments,
+            )
+            if is_within(watch.time_range, appointment.date_time.time())
+        ]
+        candidates.sort(key=lambda appointment: appointment.date_time)
 
-                result = await self.api_client.book_appointment(appointment)
-                if not result:
-                    log.error("Error while booking appointment, trying next")
-                    continue
-
-                # Save or mark the appointment as booked in the database
-                self.db_client.update_appointment(result)
-                # TODO: Don't remove the watch, just mark it as inactive, then apply retention after N days - good for debug purposes
-                if not self.db_client.remove_watch(watch.id):
-                    log.warning(f"Watch with ID {watch.id} was not removed from the database")
-
-                log.info(f"Booking result: {result.notification_str()}")
-                # Send notification about the booked appointment
-                notify([result], "Autobooked appointment")
+        result = False
+        for appointment in candidates[:MAX_AUTOBOOK_ATTEMPTS]:
+            limits = await self.api_client.check_booking_limits(watch.region.id, specialty.id, appointment.date_time)
+            if limits and not limits.get("isAllowedOnDayLimit", True):
+                log.info(f"Day limit reached for {appointment.date_time.date()}, trying another slot")
+                continue
+            if limits and not limits.get("isAllowedOnFutureLimit", True):
+                result = await self._autobook_by_rescheduling(watch, specialty, appointment, limits)
                 break
 
+            log.info("Autobooking appointment:")
+            log_entities([appointment])
+            booked = await self.api_client.book_appointment(appointment)
+            if booked:
+                self._finish_autobooking(watch, booked, "Autobooked appointment")
+                result = True
+                break
+
+            error = self.api_client.last_booking_error
+            if error == FUTURE_LIMIT_REACHED:
+                result = await self._autobook_by_rescheduling(
+                    watch, specialty, appointment, limits or {"isAllowedToReschedule": True}
+                )
+                break
+            if error == RATE_LIMIT_REACHED:
+                log.warning("Medicover rate limit reached, not trying other slots in this cycle")
+                break
+            log.error("Error while booking appointment, trying next")
+
         log.info("Finished autobooking")
+        return result
+
+    async def _autobook_by_rescheduling(
+        self, watch: Watch, specialty: IdValue, appointment: Appointment, limits: dict
+    ) -> bool:
+        if not limits.get("isAllowedToReschedule", False):
+            log.info("Limit of planned visits for this specialty reached and rescheduling is not allowed, skipping")
+            return False
+
+        planned = [
+            visit
+            for visit in await self.api_client.list_planned_appointments(specialty.id)
+            if str(visit.get("specialty", {}).get("id")) == str(specialty.id) and visit.get("canReschedule", True)
+        ]
+        if not planned:
+            log.warning(
+                f"Limit of planned visits reached, but no reschedulable visit of specialty {specialty.id} found"
+            )
+            return False
+
+        current = min(planned, key=lambda visit: visit["appointmentDate"])
+        current_date = datetime.datetime.fromisoformat(current["appointmentDate"]).replace(tzinfo=None)
+        if appointment.date_time >= current_date:
+            log.info(
+                f"Planned visit on {current_date} is not later than the found slot {appointment.date_time}, keeping it"
+            )
+            return False
+        if not await self.api_client.is_free_of_charge(appointment):
+            return False
+
+        log.info(f"Rescheduling the planned visit from {current_date} to:")
+        log_entities([appointment])
+        if not await self.api_client.reschedule_appointment(current["id"], appointment):
+            log.error(f"Couldn't reschedule the appointment: {self.api_client.last_booking_error}")
+            return False
+
+        self._finish_autobooking(watch, appointment, f"Rescheduled appointment (was {current_date:%Y-%m-%d %H:%M})")
+        return True
+
+    def _finish_autobooking(self, watch: Watch, appointment: Appointment, title: str):
+        # Save or mark the appointment as booked in the database
+        self.db_client.update_appointment(appointment)
+        # TODO: Don't remove the watch, just mark it as inactive, then apply retention after N days - good for debug purposes
+        if not self.db_client.remove_watch(watch.id):
+            log.warning(f"Watch with ID {watch.id} was not removed from the database")
+        log.info(f"Booking result: {appointment.notification_str()}")
+        notify([appointment], title)
 
     def filter_and_notify(self, watch: Watch, appointments: list[Appointment]):
         """Filter new appointments and send notifications if needed."""
@@ -424,12 +488,9 @@ class MedicoverApp:
                     continue
 
                 # If a watch has autobooking flag enabled and has a start date (and the end date optionally), try to find and book an appointment
-                if watch.auto_book:
-                    await self.autobook_appointment(watch, specialty, appointments)
+                if watch.auto_book and await self.autobook_appointment(watch, specialty, appointments):
                     break
-                # Just print found appointments for a given watch
-                else:
-                    self.filter_and_notify(watch, appointments)
+                self.filter_and_notify(watch, appointments)
 
             # Cooldown between each watch evaluation, to avoid Too many requests error
             await asyncio.sleep(randint(10, 30))

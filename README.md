@@ -675,6 +675,11 @@ medicony add-watch \
   -B
 ```
 
+How auto-booking behaves:
+- It takes the **earliest** found slot that matches the watch (date range, time range, clinic, doctor) and books it only if it is free of charge (`0,00 zł`). After a successful booking the watch is removed and a Telegram notification is sent.
+- Before booking it checks Medicover's booking limits, as the OnLine24 app does. Medicover usually allows **one planned visit per specialty**. If you already have one, a new booking is refused (`error.futureLimitReached`), so MediCony **reschedules the planned visit** to the found slot instead, but only if the slot is earlier. A later slot leaves your visit untouched.
+- At most 3 slots are tried per watch in one search cycle. If nothing could be booked or rescheduled, you get the regular notification with the found slots, as for a watch without auto-booking.
+
 #### 5. Watch with Exclusions
 ```bash
 # Monitor but exclude specific doctors and clinics
