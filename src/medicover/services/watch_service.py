@@ -9,7 +9,7 @@ from src.database import MedicoverDbClient
 from src.id_value_util import IdValue
 from src.logger import log
 from src.medicover.api_client import MediAPI
-from src.medicover.watch import Watch, WatchTimeRange, WatchType, flatten_exclusions
+from src.medicover.watch import Watch, WatchTimeRange, WatchType, flatten_exclusions, parse_exclusions
 
 
 class WatchService:
@@ -78,6 +78,9 @@ class WatchService:
                     doctor = IdValue(id=int(doctor), value="")
                 else:
                     doctor = None
+
+            if isinstance(exclusions, str):
+                exclusions = parse_exclusions(exclusions)
 
             specialty_list: list[IdValue] = []
             if specialty:
