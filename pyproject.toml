@@ -14,7 +14,7 @@ dependencies = [
     "pytz==2026.5",
     "tenacity==9.2.1",
     "numpy==2.5.4",
-    "aiogram==3.31.0",
+    "aiogram==3.34.0",
     "lxml>=5.0.0",
     "apscheduler==3.11.3",
     "cryptography==50.0.2",
