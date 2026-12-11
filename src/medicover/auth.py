@@ -324,9 +324,18 @@ class Authenticator:
             self.session.post, next_url, data=login_data, headers=self.headers, allow_redirects=False
         )
         # Check if the login failed due to invalid credentials
-        if "INVALID_CREDENTIALS" in response.text or response.status_code != 302:
+        if "INVALID_CREDENTIALS" in response.text:
             log.error("Invalid login credentials provided")
             raise LoginError("Invalid login credentials provided")
+
+        # Anything else but a redirect is an unexpected page, e.g. terms to accept after login
+        if response.status_code != 302:
+            log.log_to_file("ERROR", f"Unexpected login response ({response.status_code}): {response.text}")
+            log.error(
+                f"Login returned an unexpected page (status {response.status_code}), "
+                "possibly terms to accept on the Medicover website, see the log file"
+            )
+            raise LoginError(f"Login returned an unexpected page (status {response.status_code})")
 
         # Check if the login was successful and get the redirection URL
         next_url = response.headers.get("Location")
