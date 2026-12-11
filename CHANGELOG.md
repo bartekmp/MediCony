@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v2.8.1 (2026-12-11)
+
+### Bug Fixes
+
+- Report unexpected login page instead of invalid credentials
+  ([`746fa2a`](https://github.com/bartekmp/MediCony/commit/746fa2a588b9eb2a6301a39b3e4c93526c59fd35))
+
+### Doc
+
+- Remove duplicated changelog entries ([#166](https://github.com/bartekmp/MediCony/pull/166),
+  [`6fa9993`](https://github.com/bartekmp/MediCony/commit/6fa9993905c68f854b8f9f9afccd26172bf27c82))
+
+
 ## v2.8.0 (2026-12-04)
 
 ### Bug Fixes
