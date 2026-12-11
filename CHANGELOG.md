@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v2.8.2 (2026-12-11)
+
+### Bug Fixes
+
+- Bump aiogram to 3.34.0 (Python 3.15 support)
+  ([`9f57277`](https://github.com/bartekmp/MediCony/commit/9f57277dc98be47e9c4c72b1470bdff7c44e07ad))
+
+
 ## v2.8.1 (2026-12-11)
 
 ### Bug Fixes
