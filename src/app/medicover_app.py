@@ -483,6 +483,8 @@ class MedicoverApp:
                     watch.doctor.id if watch.doctor else None,
                     watch.type,
                     watch.exclusions,
+                    is_wanted=lambda ap, hours=watch.time_range: is_within(hours, ap.date_time.time()),
+                    end_date=watch.end_date,
                 )
                 if not appointments:
                     await asyncio.sleep(randint(5, 15))
