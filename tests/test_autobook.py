@@ -3,6 +3,8 @@
 import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from src.app.medicover_app import MAX_AUTOBOOK_ATTEMPTS, MedicoverApp
 from src.http_client import HTTPClient
 from src.id_value_util import IdValue
@@ -157,7 +159,7 @@ async def test_day_limit_skips_to_another_slot(notify):
 
 async def test_search_notifies_when_autobooking_did_not_book():
     app = MedicoverApp.__new__(MedicoverApp)
-    app.config = MagicMock(medicover_default_account="main")
+    app.config = MagicMock(medicover_default_account="main", watch_activity_threshold_days=14)
     app.default_account = "main"
     app.db_client = MagicMock()
     watch = _watch()
@@ -174,6 +176,25 @@ async def test_search_notifies_when_autobooking_did_not_book():
 
     app.autobook_appointment.assert_awaited_once()
     app.filter_and_notify.assert_called_once()
+
+
+@pytest.mark.parametrize("threshold,searched", [(14, False), (30, True)])
+async def test_search_uses_the_configured_activity_threshold(threshold, searched):
+    app = MedicoverApp.__new__(MedicoverApp)
+    app.config = MagicMock(medicover_default_account="main", watch_activity_threshold_days=threshold)
+    app.default_account = "main"
+    app.db_client = MagicMock()
+    watch = _watch()
+    watch.start_date = datetime.date.today() + datetime.timedelta(days=20)
+    watch.account = "main"
+    app.db_client.get_watches.return_value = [watch]
+    app.api_client = MagicMock(current_alias="main")
+    app.api_client.find_appointments = AsyncMock(return_value=[])
+
+    with patch("src.app.medicover_app.asyncio.sleep", new=AsyncMock()):
+        await app.search_appointments()
+
+    assert app.api_client.find_appointments.await_count == int(searched)
 
 
 # --- MediAPI request helpers -------------------------------------------------------------------

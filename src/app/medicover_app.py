@@ -454,7 +454,9 @@ class MedicoverApp:
             return
         for watch in watches:
             log.info(f"Watch: {watch.short_str()}")
-            if (active_status := watch.is_active()) != WatchActiveStatus.ACTIVE:
+            if (
+                active_status := watch.is_active(self.config.watch_activity_threshold_days)
+            ) != WatchActiveStatus.ACTIVE:
                 log.info(f"Watch {watch.id} is {active_status}, skipping")
                 continue
 

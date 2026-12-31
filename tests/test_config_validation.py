@@ -78,6 +78,7 @@ def clean_env(monkeypatch):
         "MEDICONY_PERSIST_LOGIN_SESSIONS",
         "MEDICOVER_USERDATA",
         "SLEEP_PERIOD_SEC",
+        "WATCH_ACTIVITY_THRESHOLD_DAYS",
         "MEDICONY_TELEGRAM_CHAT_ID",
         "MEDICONY_TELEGRAM_TOKEN",
         "LOG_PATH",
@@ -114,3 +115,10 @@ def test_persist_login_sessions_values(clean_env, monkeypatch, env_val, expected
     monkeypatch.setenv("MEDICONY_PERSIST_LOGIN_SESSIONS", env_val)
     config = MediConyConfig.from_environment()
     assert config.persist_login_sessions is expected
+
+
+@pytest.mark.parametrize("env_val,expected", [(None, 14), ("60", 60)])
+def test_watch_activity_threshold_days(clean_env, monkeypatch, env_val, expected):
+    if env_val is not None:
+        monkeypatch.setenv("WATCH_ACTIVITY_THRESHOLD_DAYS", env_val)
+    assert MediConyConfig.from_environment().watch_activity_threshold_days == expected

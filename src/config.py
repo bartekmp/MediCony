@@ -124,6 +124,7 @@ class MediConyConfig:
     medicine_search_timeout_seconds: int
     persist_login_sessions: bool = False
     encryption_key: Optional[str] = None
+    watch_activity_threshold_days: int = 14
 
     # Derived / parsed fields (defaults allowed after required fields)
     medicover_accounts: Dict[str, Tuple[str, str]] = field(default_factory=dict)
@@ -151,6 +152,7 @@ class MediConyConfig:
         medicine_search_timeout_seconds = int(os.environ.get("MEDICINE_SEARCH_TIMEOUT_SECONDS", "120"))
         persist_login_sessions = os.environ.get("MEDICONY_PERSIST_LOGIN_SESSIONS", "0") in ("1", "true", "True", "yes")
         encryption_key = os.environ.get("MEDICONY_ENCRYPTION_KEY")
+        watch_activity_threshold_days = int(os.environ.get("WATCH_ACTIVITY_THRESHOLD_DAYS", "14"))
 
         config = cls(
             sleep_period_seconds=sleep_period_seconds,
@@ -162,6 +164,7 @@ class MediConyConfig:
             medicine_search_timeout_seconds=medicine_search_timeout_seconds,
             persist_login_sessions=persist_login_sessions,
             encryption_key=encryption_key,
+            watch_activity_threshold_days=watch_activity_threshold_days,
             medicover_accounts=accounts,
             medicover_default_account=default_alias if accounts else DEFAULT_ALIAS,
             medicover_dependents=dependents,
@@ -210,6 +213,7 @@ class MediConyConfig:
         """Get environment information for logging purposes."""
         return {
             "SLEEP_PERIOD_SEC": str(self.sleep_period_seconds),
+            "WATCH_ACTIVITY_THRESHOLD_DAYS": str(self.watch_activity_threshold_days),
             "MEDICONY_TELEGRAM_CHAT_ID": "set" if self.telegram_chat_id else "not set",
             "MEDICONY_TELEGRAM_TOKEN": "set" if self.telegram_token else "not set",
             "TELEGRAM_ADD_COMMAND_SUGGESTED_PROPERTIES": (
