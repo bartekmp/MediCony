@@ -98,6 +98,7 @@ MediCony can be configured using environment variables or a `.env` file. Environ
 | `MEDICOVER_USERDATA` | ✅        | -       | Medicover credentials. Single: `username:password`. Multi: `alias1@BASE64(username):BASE64(password);alias2@...`. First alias becomes default. |
 | `MEDICOVER_DEPENDENTS` | ❌      | -       | Linked profiles (children) reached by switching from a holder account: `alias@holder_alias:MRN;...`. See [Family members](#family-members-separate-accounts-or-linked-profiles). |
 | `SLEEP_PERIOD_SEC`   | ❌        | `300`   | Interval between checks in daemon mode (seconds)         |
+| `WATCH_ACTIVITY_THRESHOLD_DAYS` | ❌ | `14` | A watch is searched once its start date is at most this many days away |
 
 ### Telegram Settings
 
