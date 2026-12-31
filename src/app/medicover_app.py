@@ -434,6 +434,9 @@ class MedicoverApp:
 
     def filter_and_notify(self, watch: Watch, appointments: list[Appointment]):
         """Filter new appointments and send notifications if needed."""
+        # Before saving: a slot marked as seen is not reported to any other watch
+        if watch.end_date:
+            appointments = [ap for ap in appointments if ap.date_time.date() <= watch.end_date]
         # Filter not seen appointments and update the database
         appointments = self.db_client.save_appointments_and_filter_old(appointments)
         # Filter appointments that match the watch time range
