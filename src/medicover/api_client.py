@@ -1,6 +1,10 @@
+import asyncio
 import datetime
 import time
+from collections.abc import Callable
 from typing import Dict, Tuple
+
+import requests
 
 from src.config import DEFAULT_ALIAS
 from src.http_client import HTTPClient
@@ -16,6 +20,10 @@ from src.medicover.matchers import (
 from src.medicover.watch import Watch, WatchExclusions, WatchType
 
 HISTORY_CACHE_TTL_SECONDS = 7 * 24 * 3600
+
+# The slots API returns only the first 2 days that have free slots, counting from StartTime
+MAX_SEARCH_WINDOWS = 3
+SEARCH_WINDOW_DELAY_SECONDS = 10
 
 GATEWAY_URL = "https://api-gateway-online24.medicover.pl"
 APPOINTMENTS_URL = f"{GATEWAY_URL}/appointments/api/v2/appointments"
@@ -125,6 +133,8 @@ class MediAPI:
         doctor: int | None = None,
         appointment_type: WatchType = WatchType.STANDARD,
         exclusions: WatchExclusions = None,
+        is_wanted: Callable[[Appointment], bool] | None = None,
+        end_date: datetime.date | None = None,
     ) -> list[Appointment] | None:
         appointment_url = "https://api-gateway-online24.medicover.pl/appointments/api/v2/search-appointments/slots"
 
@@ -134,7 +144,6 @@ class MediAPI:
             "ClinicIds": clinic,
             "Page": 1,
             "PageSize": 5000,
-            "StartTime": str(start_date_time),
             "SlotSearchType": appointment_type.value,
             "isOverbookingSearchDisabled": "false",
         }
@@ -142,18 +151,36 @@ class MediAPI:
         if doctor:
             params["DoctorIds"] = doctor
 
-        response = await self.http_client.get(appointment_url, params)
-        if not response:
-            log.error(f"Error while fetching appointments, response: {response}")
-            return None
-        response = response.json()
-        if "items" not in response:
-            return None
-        appointments = response["items"]
-        if city != "any":
-            appointments = filter(lambda x: True if city in x["clinic"]["name"] else False, appointments)
-        appts = [Appointment(appointment) for appointment in appointments]
-        appts = [ap for ap in appts if not is_excluded(ap, exclusions)]
+        appts: list[Appointment] = []
+        start = start_date_time
+        for window in range(MAX_SEARCH_WINDOWS):
+            if window:
+                await asyncio.sleep(SEARCH_WINDOW_DELAY_SECONDS)
+            try:
+                response = await self.http_client.get(appointment_url, {**params, "StartTime": str(start)})
+            except requests.RequestException as e:
+                if not window:
+                    raise
+                log.warning(f"Stopping at {start}, later days could not be fetched: {e}")
+                break
+            if not response:
+                log.error(f"Error while fetching appointments, response: {response}")
+                return appts or None
+            response = response.json()
+            if "items" not in response:
+                return appts or None
+            appointments = response["items"]
+            if not appointments:
+                break
+            last_day = max(datetime.date.fromisoformat(x["appointmentDate"][:10]) for x in appointments)
+            if city != "any":
+                appointments = filter(lambda x: True if city in x["clinic"]["name"] else False, appointments)
+            found = [Appointment(appointment) for appointment in appointments]
+            found = [ap for ap in found if not is_excluded(ap, exclusions)]
+            appts.extend(found)
+            start = last_day + datetime.timedelta(days=1)
+            if is_wanted is None or any(map(is_wanted, found)) or (end_date and start > end_date):
+                break
         for ap in appts:
             ap.account = self.current_alias
         return appts
